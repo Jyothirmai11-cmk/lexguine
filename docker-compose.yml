@@ -1,0 +1,19 @@
+version: '3.8'
+
+services:
+  fastapi-app:
+    image: civil_law_lex_geni
+    build: .
+    container_name: fastapi-app
+    ports:
+      - "8000:8000"
+    volumes:
+      - .:/app  # Mounts the project directory inside the container
+    environment:
+      - OPENAI_API_KEY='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'  # Replace this with your actual OpenAI API key
+    networks:
+      - fastapi-network
+
+networks:
+  fastapi-network:
+    driver: bridge

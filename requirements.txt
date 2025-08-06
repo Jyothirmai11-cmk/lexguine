@@ -1,0 +1,10 @@
+pdfminer.six
+openai
+python-dotenv
+fastapi
+uvicorn
+python-multipart
+python-docx
+pymongo
+fastapi-jwt-auth
+bcrypt
