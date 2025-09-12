@@ -1,19 +1,30 @@
 import os
-import openai
+import boto3
 from dotenv import load_dotenv
-from openai import OpenAI
 from PyPDF2 import PdfReader
 from docx import Document  # Import for handling .docx files
 from difflib import unified_diff
 from pymongo import MongoClient
+import json
+from botocore.config import Config
+
 
 # Load environment variables from the .env file
 load_dotenv(encoding='utf-8')
 
-# Initialize OpenAI client
-openai_api_key = os.getenv("OPENAI_API_KEY")
-print(f"OpenAI API Key Loaded: {bool(openai_api_key)}")  # Debugging API Key Load
-client = OpenAI(api_key=openai_api_key)
+aws_access_key = os.getenv("AWS_ACCESS_KEY_ID")
+aws_secret_key = os.getenv("AWS_SECRET_ACCESS_KEY")
+aws_region = os.getenv("AWS_REGION")
+
+
+# Example: Bedrock client (for LLMs, like OpenAI equivalent)
+client = boto3.client(
+    service_name="bedrock-runtime",
+    region_name=aws_region,
+    aws_access_key_id=aws_access_key,
+    aws_secret_access_key=aws_secret_key,
+    config=Config(read_timeout=120)
+)
 
 # Initialize MongoDB client
 mongo_client = MongoClient("mongodb://iicladmin:iiclindia%40123@18.212.60.183:27017/?authSource=admin")  # Update with your MongoDB URI
@@ -755,21 +766,29 @@ def identify_risks(file_path):
     Specifically, focus on payment terms, liability, indemnity, and termination clauses.
     """
 
-    # Generate the risk identification using the assistant
-    response = client.chat.completions.create(
-        model="gpt-3.5-turbo",
-        messages=[
-            {"role": "system", "content": "You are a legal risk analyst, experienced in identifying high-risk clauses in contracts."},
+    # Prepare Bedrock Claude payload (system message as top-level, only 'user' in messages)
+    payload = {
+        "anthropic_version": "bedrock-2023-05-31",
+        "max_tokens": 4096,
+        "system": "You are a legal risk analyst, experienced in identifying high-risk clauses in contracts.",
+        "messages": [
             {"role": "user", "content": prompt}
-        ],
-        max_tokens=4096
+        ]
+    }
+
+    response = client.invoke_model(
+        modelId="anthropic.claude-3-sonnet-20240229-v1:0",
+        body=json.dumps(payload),
+        contentType="application/json"
     )
 
-    risk_analysis = response.choices[0].message.content.strip()
-    
+    # Parse Bedrock Claude response
+    response_body = json.loads(response["body"].read()) if hasattr(response["body"], "read") else json.loads(response["body"])
+    risk_analysis = response_body["content"][0]["text"].strip() if "content" in response_body and response_body["content"] else "No response from model."
+
     # Store the response in the "identify_risks" collection
     store_response("identify_risks", {"prompt": prompt, "response": risk_analysis})
-    
+
     return risk_analysis
 
 def legal_lens_proofread(file_path):
@@ -850,7 +869,16 @@ def compare_contract_versions(file_path_v1, file_path_v2):
 
     # Convert the diff output to a string for analysis and return
     diff_text = '\n'.join(diff)
-    
+
+    # Log the size of the diff and prompt
+    print(f"[DEBUG] Diff length: {len(diff_text)} characters")
+
+    # Truncate diff if too large (e.g., 8000 characters)
+    MAX_DIFF_LEN = 8000
+    if len(diff_text) > MAX_DIFF_LEN:
+        print(f"[DEBUG] Diff truncated from {len(diff_text)} to {MAX_DIFF_LEN} characters.")
+        diff_text = diff_text[:MAX_DIFF_LEN] + '\n...[TRUNCATED]...'
+
     # Prepare a prompt for AI to analyze the changes
     prompt = f"""
     Please analyze the following differences between two versions of a contract. Identify key changes such as added clauses, removed clauses, and modified clauses.
@@ -860,19 +888,28 @@ def compare_contract_versions(file_path_v1, file_path_v2):
     Summarize the key changes between Version 1 and Version 2.
     """
 
-    # Use the AI model to analyze and summarize the key differences
-    response = client.chat.completions.create(
-        model="gpt-3.5-turbo",
-        messages=[
-            {"role": "system", "content": "You are a legal expert specializing in contract comparison."},
+    print(f"[DEBUG] Prompt length: {len(prompt)} characters")
+
+    # Use the AI model to analyze and summarize the key differences (Bedrock Claude)
+    payload = {
+        "anthropic_version": "bedrock-2023-05-31",
+        "max_tokens": 4096,
+        "system": "You are a legal expert specializing in contract comparison.",
+        "messages": [
             {"role": "user", "content": prompt}
-        ],
-        max_tokens=4096
+        ]
+    }
+
+    response = client.invoke_model(
+        modelId="anthropic.claude-3-sonnet-20240229-v1:0",
+        body=json.dumps(payload),
+        contentType="application/json"
     )
 
-    change_summary = response.choices[0].message.content.strip()
+    response_body = json.loads(response["body"].read()) if hasattr(response["body"], "read") else json.loads(response["body"])
+    change_summary = response_body["content"][0]["text"].strip() if "content" in response_body and response_body["content"] else "No response from model."
 
     # Store the response in the "compare_contract" collection
     store_response("compare_contract", {"prompt": prompt, "response": change_summary})
-    
+
     return change_summary

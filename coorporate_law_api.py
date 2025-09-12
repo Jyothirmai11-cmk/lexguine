@@ -2,6 +2,7 @@ from fastapi import FastAPI, HTTPException, UploadFile, File
 from pydantic import BaseModel
 from coorporate_law import generate_lease_contract, review_contract, recommend_clauses, identify_risks, legal_lens_proofread, summarize_contract, compare_contract_versions
 import os
+from coorporate_law import generate_corporate_nda
 
 # Initialize FastAPI app
 app = FastAPI()
@@ -24,7 +25,7 @@ class RecommendClausesRequest(BaseModel):
 class GenerateNDARequest(BaseModel):
     party_a: str
     party_b: str
-    jurisdiction: st
+    jurisdiction: str
 
 # FastAPI route to handle contract generation
 @app.post("/generate-lease-contract")

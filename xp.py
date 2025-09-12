@@ -10,12 +10,12 @@ from dotenv import load_dotenv
 import docx
 from pdfminer.high_level import extract_text as extract_pdf_text
 from mongodb_handler import MongoDBHandler
-from openai import OpenAI
 from typing import List , Optional
 from pathlib import Path
 import PyPDF2
 import docx2txt
 import chromadb
+import boto3
 from chromadb.config import Settings
 import traceback
 from pymongo import MongoClient
@@ -44,9 +44,34 @@ app.add_middleware(
 
 # Initialize OpenAI client with API key from environment variables
 #Enables Cross-Origin Resource Sharing (CORS) so the API can accept requests from different origins.
-openai_api_key = os.getenv("OPENAI_API_KEY")
-print(f"OpenAI API Key Loaded: {bool(openai_api_key)}")  # Debugging API Key Load
-client = OpenAI(api_key=openai_api_key)
+
+aws_access_key = os.getenv("AWS_ACCESS_KEY_ID")
+aws_secret_key = os.getenv("AWS_SECRET_ACCESS_KEY")
+aws_region = os.getenv("AWS_REGION")
+
+
+# Example: Bedrock client (for LLMs, like OpenAI equivalent)
+client = boto3.client(
+    service_name="bedrock-runtime",
+    region_name=aws_region,
+    aws_access_key_id=aws_access_key,
+    aws_secret_access_key=aws_secret_key
+)
+
+# List and print Bedrock foundation models
+try:
+    bedrock_client = boto3.client(
+        service_name="bedrock",
+        region_name=aws_region,
+        aws_access_key_id=aws_access_key,
+        aws_secret_access_key=aws_secret_key
+    )
+    response = bedrock_client.list_foundation_models()
+    for model in response.get("modelSummaries", []):
+        print(model["modelId"], "-", model["providerName"])
+except Exception as e:
+    print("Error listing Bedrock foundation models:", e)
+
 
 # Initialize MongoDB handler
 #Connects to a MongoDB database for storing session/chat data.
@@ -334,88 +359,62 @@ def update_lease_session(user_id, key, value):
     
 # In-memory session storage (use persistent storage in production)
 uploaded_documents = {}
-    
-# Proofreading function that categorizes errors
-#This functionis designed to proofread legal documents by identifying and categorizing errors into different types: Grammar, Punctuation, Legal Terminology, and Citation Formatting
+import boto3
+import json
+
+client = boto3.client("bedrock-runtime", region_name="us-east-1")
+
 def legal_lens_proofread(file_path):
-    # Extract the text from the file
-    contract_text = extract_text_from_file(file_path)
-    
-    # Prepare the prompt for the proofreading task
-    prompt = f"""
-    Please proofread the following legal document. Identify errors in grammar, punctuation, legal terminology, and citation formatting. Ensure that the document is accurate, consistent, and professionally polished.
-    
-    Document Text:
-    {contract_text}
-    
-    Review the text and suggest corrections or improvements, categorized by type (Grammar, Punctuation, Legal Terminology, Citation Formatting).
-    """
+    # Safe file reading
+    try:
+        with open(file_path, "r", encoding="utf-8") as f:
+            contract_text = f.read()
+    except UnicodeDecodeError:
+        with open(file_path, "r", encoding="latin-1") as f:
+            contract_text = f.read()
 
-    # Generate the proofreading review using the AI assistant
-    response = client.chat.completions.create(
-        model="gpt-3.5-turbo",
-        messages=[
-            {"role": "system", "content": "You are a legal expert and professional proofreader."},
-            {"role": "user", "content": prompt}
+    # Messages API format for Claude 3 (Bedrock)
+    body = {
+        "anthropic_version": "bedrock-2023-05-31",
+        "system": "You are a legal expert and professional proofreader.",
+        "messages": [
+            {
+                "role": "user",
+                "content": [
+                    {
+                        "type": "text",
+                        "text": f"""Please proofread the following legal document. 
+Identify errors in grammar, punctuation, legal terminology, and citation formatting. 
+Ensure that the document is accurate, consistent, and professionally polished.
+
+Document Text:
+{contract_text}
+
+Review the text and suggest corrections or improvements, categorized by type 
+(Grammar, Punctuation, Legal Terminology, Citation Formatting).
+"""
+                    }
+                ],
+            }
         ],
-        max_tokens=4096
-    )
-
-    proofread_analysis = response.choices[0].message.content.strip()
-
-    # Categorize errors
-    grammar_errors, punctuation_errors, legal_terminology_errors, citation_formatting_errors = [], [], [], []
-
-    # Use flags to identify sections in the response
-    current_section = None
-
-    for line in proofread_analysis.split('\n'):
-        line = line.strip()
-
-        # Identify the section headers
-        if line.startswith("**Grammar:**"):
-            current_section = "grammar"
-            continue
-        elif line.startswith("**Punctuation:**"):
-            current_section = "punctuation"
-            continue
-        elif line.startswith("**Legal Terminology:**"):
-            current_section = "legal_terminology"
-            continue
-        elif line.startswith("**Citation Formatting:**"):
-            current_section = "citation_formatting"
-            continue
-
-        # Append lines to the correct error list based on the current section
-        if current_section == "grammar":
-            if line:
-                grammar_errors.append(line)
-        elif current_section == "punctuation":
-            if line:
-                punctuation_errors.append(line)
-        elif current_section == "legal_terminology":
-            if line:
-                legal_terminology_errors.append(line)
-        elif current_section == "citation_formatting":
-            if line:
-                citation_formatting_errors.append(line)
-
-    # Create a dictionary to hold the counts and details
-    error_counts = {
-        "Grammar Errors": len(grammar_errors),
-        "Punctuation Errors": len(punctuation_errors),
-        "Legal Terminology Errors": len(legal_terminology_errors),
-        "Citation Formatting Errors": len(citation_formatting_errors)
+        "max_tokens": 2048,
+        "temperature": 0.2,
     }
 
-    # Return the full analysis and error counts to the frontend for display
+    response = client.invoke_model(
+        modelId="anthropic.claude-3-sonnet-20240229-v1:0",  
+        contentType="application/json",
+        accept="application/json",
+        body=json.dumps(body),
+    )
+
+    result = json.loads(response["body"].read())
+
+    # Anthropic Claude on Bedrock returns output in 'content' key
+    proofread_analysis = result["content"][0]["text"]
+
     return {
-        "proofread_analysis": proofread_analysis,
-        "error_counts": error_counts,
-        "grammar_errors": grammar_errors,
-        "punctuation_errors": punctuation_errors,
-        "legal_terminology_errors": legal_terminology_errors,
-        "citation_formatting_errors": citation_formatting_errors
+        "proofread_analysis": proofread_analysis
     }
 
 # Function to apply the user action to the document
@@ -446,7 +445,7 @@ async def legal_lens_route(file: UploadFile = File(...)):
         print(f"Error in legal_lens_route: {str(e)}")  # Debugging Error
         raise HTTPException(status_code=500, detail=str(e))
 
-# Endpoint for handling user actions on suggestions (accept/reject/edit)
+# Endpoint for handling user actions on suggestions (accept/reject/edit) using Bedrock Claude
 @app.post("/legal-lens/action")
 async def apply_user_action(document_id: str, suggestion: str, error_type: str, action: str, user_edit: Optional[str] = None):
     try:
@@ -456,8 +455,65 @@ async def apply_user_action(document_id: str, suggestion: str, error_type: str, 
         if not document_text:
             raise HTTPException(status_code=404, detail="Document not found")
 
-        # Apply user action
-        updated_document = handle_user_action(document_text, suggestion, error_type, action, user_edit)
+        # Compose prompt for Claude
+        if action == "accept":
+            user_instruction = f"Apply the following suggestion to the document: {suggestion} (for error: {error_type})."
+        elif action == "reject":
+            user_instruction = f"Reject the following suggestion and keep the document unchanged: {suggestion} (for error: {error_type})."
+        elif action == "edit" and user_edit:
+            user_instruction = f"Apply this user edit instead of the suggestion: {user_edit} (for error: {error_type})."
+        else:
+            raise ValueError("Invalid action or missing user edit for 'edit' action.")
+
+        prompt = f"""
+Document Text:
+{document_text}
+
+{user_instruction}
+
+Return the updated document text only, with the change applied as described above.
+"""
+
+        body = {
+            "anthropic_version": "bedrock-2023-05-31",
+            "system": "You are a legal document editor and proofreader. Apply the user's action to the document as instructed.",
+            "messages": [
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": prompt}
+                    ]
+                }
+            ],
+            "max_tokens": 2048,
+            "temperature": 0.2
+        }
+
+        response = client.invoke_model(
+            modelId="anthropic.claude-3-sonnet-20240229-v1:0",
+            contentType="application/json",
+            accept="application/json",
+            body=json.dumps(body),
+        )
+        response_body = response["body"].read()
+        try:
+            result = json.loads(response_body)
+        except Exception as e:
+            print("Could not parse JSON:", str(e))
+            raise ValueError("Failed to parse Bedrock response as JSON")
+        updated_document = None
+        if "results" in result:
+            updated_document = result["results"][0]["content"][0]["text"].strip()
+        elif "output" in result:
+            updated_document = result["output"]["content"][0]["text"].strip()
+        elif "generation" in result:
+            updated_document = result["generation"]["content"][0]["text"].strip()
+        elif isinstance(result, dict) and "content" in result and isinstance(result["content"], list):
+            updated_document = result["content"][0].get("text", "").strip()
+        elif isinstance(result, str):
+            updated_document = result.strip()
+        else:
+            raise ValueError("Cannot find updated document in Bedrock response")
 
         # Update the document in storage (could be a DB update)
         uploaded_documents[document_id] = updated_document
@@ -478,64 +534,100 @@ async def view_document(file_name: str):
         raise HTTPException(status_code=404, detail="File not found")
     return FileResponse(file_path)
 
-
-# Endpoint to generate headnote
+client = boto3.client("bedrock-runtime", region_name="us-east-1")  # Supported region
 @app.post("/headnote")
 async def generate_headnote(file: UploadFile = File(...)):
     session_id = generate_session_id()
     save_path = f"./uploaded_files/headnote/{file.filename}"
-    try:
-        # Save the uploaded file
-        save_uploaded_file(file, save_path)
-        print(f"File uploaded: {file.filename}")  # Debugging File Upload
 
-        # Generate a view URL for the uploaded file
+    try:
+        # Save uploaded file
+        save_uploaded_file(file, save_path)
+        print(f"File uploaded: {file.filename}")
+
         view_url = f"/view_document/{file.filename}"
 
-        # Extract text from the uploaded file
+        # Extract PDF text
         if file.filename.endswith(".pdf"):
             pdf_text = extract_text_from_pdf(io.BytesIO(open(save_path, 'rb').read()))
-            print(f"Extracted Text: {pdf_text[:100]}...")  # Debugging Extracted Text Preview
+            print(f"Extracted Text: {pdf_text[:100]}...")
         else:
             raise HTTPException(status_code=400, detail="Unsupported file type.")
 
         # Truncate text if necessary
         max_input_tokens = 16385
         pdf_text = pdf_text[:max_input_tokens]
-        print(f"Text truncated to {max_input_tokens} tokens.")  # Debugging Text Truncation
+        print(f"Text truncated to {max_input_tokens} tokens.")
 
-        # Call OpenAI API for headnote generation
-        print("Calling OpenAI API for headnote generation...")  # Debugging API Call
-        response = client.chat.completions.create(
-            model="gpt-3.5-turbo-1106",
-            messages=[
-                {"role": "system", "content": """I would like you to be an experienced legal professional to write headnote for the legalcase. I will give you a basic information on legal case and you will have to write the legal headnote as per Indian Penal Code (IPC) and do remember that you just need to generate the headnote for the given case details with possible sections related to that case. 
-                 
-#              Example :A.P. Municipalities Act, 1965 - Sections 228 and 378 - Hyderabad Municipal Corporations Act, 1955, Sections 451, 461 and 485 - Suits filed questioning the notice issued by Municipalities or Corporations complaining of violation of Building Rules - Civil Courts should act with circumspection in entertaining the suits - No injunction should ordinarily be issued against the Municipality or the Corporation - The plaintiff should not be allowed to commence or complete the constructions alleged to be made in contravention of the Building Regulations."""},
-                {"role": "user", "content": pdf_text},
+        # Prepare Messages API body for Claude 3
+        body = {
+            "anthropic_version": "bedrock-2023-05-31",
+            "system": "You are an experienced legal professional writing headnotes according to Indian Penal Code (IPC).",
+            "messages": [
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": pdf_text}
+                    ]
+                }
             ],
-            temperature=0.7
-        )
-        headnote = response.choices[0].message.content.strip()
-        print(f"Received headnote from OpenAI: {headnote}")  # Debugging OpenAI Response
+            "max_tokens": 2048,
+            "temperature": 0.7
+        }
 
-        # Store session data in MongoDB
+        print("Calling Claude 3 on Bedrock for headnote generation...")
+        response = client.invoke_model(
+            modelId="anthropic.claude-3-sonnet-20240229-v1:0",
+            contentType="application/json",
+            accept="application/json",
+            body=json.dumps(body),
+        )
+
+        # Read and debug the raw response
+        response_body = response["body"].read()
+        print("Raw Bedrock response body:", response_body)
+
+        # Attempt to parse JSON
+        try:
+            result = json.loads(response_body)
+            print("Parsed Bedrock JSON response:", json.dumps(result, indent=2))
+        except Exception as e:
+            print("Could not parse JSON:", str(e))
+            raise ValueError("Failed to parse Bedrock response as JSON")
+
+        # Safe extraction of generated text
+        headnote = None
+        if "results" in result:
+            headnote = result["results"][0]["content"][0]["text"].strip()
+        elif "output" in result:
+            headnote = result["output"]["content"][0]["text"].strip()
+        elif "generation" in result:
+            headnote = result["generation"]["content"][0]["text"].strip()
+        elif isinstance(result, dict) and "content" in result and isinstance(result["content"], list):
+            # fallback for some Bedrock formats
+            headnote = result["content"][0].get("text", "").strip()
+        elif isinstance(result, str):
+            headnote = result.strip()
+        else:
+            raise ValueError("Cannot find generated text in Bedrock response")
+
+        print(f"Received headnote from Claude 3: {headnote}")
+
+        # Store in MongoDB
         db_handler.set_collection("headnote-generation")
         db_handler.store_session(session_id, {"response": headnote})
-        print(f"Stored headnote in MongoDB with session ID: {session_id}")  # Debugging MongoDB Storage
+        print(f"Stored headnote in MongoDB with session ID: {session_id}")
 
         return {
             "session_id": session_id,
             "headnote": headnote,
-            "view_url": view_url  # Return the view URL for the uploaded document
+            "view_url": view_url
         }
 
     except Exception as e:
-        print(f"Error in headnote generation: {str(e)}")  # Debugging Error
+        print(f"Error in headnote generation: {str(e)}")
         raise HTTPException(status_code=500, detail=f"Error generating headnote: {str(e)}")
-
-
-    
+        
 # Endpoint to classify IPC sections  
 @app.post("/ipc-classifier")
 async def classify_ipc(file: UploadFile = File(...)):
@@ -566,11 +658,9 @@ async def classify_ipc(file: UploadFile = File(...)):
         print(f"Text truncated to {max_input_tokens} tokens.")  # Debugging Text Truncation
 
         # Call OpenAI API for IPC classification
-        print("Calling OpenAI API for IPC classification...")  # Debugging API Call
-        response = client.chat.completions.create(
-            model="gpt-3.5-turbo",
-            messages=[
-                {"role": "system", "content": """I would like you to be an experienced legal professional who provides both the relevant IPC sections and the reasons for their applicability based on the details of a given Indian legal case. First, you will identify the relevant IPC sections for the case. After identifying the sections, you will provide 5 reasons why the case is related to those particular IPC sections.
+        #Call Bedrock Claude for IPC classification
+        print("Calling Bedrock Claude for IPC classification...")  # Debugging API Call
+        system_prompt ="""I would like you to be an experienced legal professional who provides both the relevant IPC sections and the reasons for their applicability based on the details of a given Indian legal case. First, you will identify the relevant IPC sections for the case. After identifying the sections, you will provide 5 reasons why the case is related to those particular IPC sections.
 
 Please note that there have been recent changes in the IPC sections related to the given case. The previous IPC sections and their updated versions are as follows:
 
@@ -598,15 +688,48 @@ New IPC Section: IPC Section 194 - 'Promoting enmity between different groups on
 Previous IPC Section: IPC Section 499 - 'Defamation'
 New IPC Section: IPC Section 354 - 'Defamation'
 
-For any given case, you must first identify the IPC sections (only section numbers) relevant to the case, and then, for each IPC section, provide 5 concise reasons explaining why the case is related to the identified IPC sections. Ensure that you respond as per the new IPC sections whenever applicable."""},
-                {"role": "user", "content": pdf_text},
+For any given case, you must first identify the IPC sections (only section numbers) relevant to the case, and then, for each IPC section, provide 5 concise reasons explaining why the case is related to the identified IPC sections. Ensure that you respond as per the new IPC sections whenever applicable."""
+        body = {
+            "anthropic_version": "bedrock-2023-05-31",
+            "system": system_prompt,
+            "messages": [
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": pdf_text}
+                    ]
+                }
             ],
-            temperature=0.7
+            "max_tokens": 2048,
+            "temperature": 0.7
+        }
+        response = client.invoke_model(
+            modelId="anthropic.claude-3-sonnet-20240229-v1:0",
+            contentType="application/json",
+            accept="application/json",
+            body=json.dumps(body),
         )
-        ipc_sections = response.choices[0].message.content.strip()
-        print(f"Received IPC sections from OpenAI: {ipc_sections}")  # Debugging OpenAI Response
-
-        # Store session data in MongoDB
+        response_body = response["body"].read()
+        try:
+            result = json.loads(response_body)
+        except Exception as e:
+            print("Could not parse JSON:", str(e))
+            raise ValueError("Failed to parse Bedrock response as JSON")
+        ipc_sections = None
+        if "results" in result:
+            ipc_sections = result["results"][0]["content"][0]["text"].strip()
+        elif "output" in result:
+            ipc_sections = result["output"]["content"][0]["text"].strip()
+        elif "generation" in result:
+            ipc_sections = result["generation"]["content"][0]["text"].strip()
+        elif isinstance(result, dict) and "content" in result and isinstance(result["content"], list):
+            ipc_sections = result["content"][0].get("text", "").strip()
+        elif isinstance(result, str):
+            ipc_sections = result.strip()
+        else:
+            raise ValueError("Cannot find IPC sections in Bedrock response")
+        print(f"Received IPC sections from Claude: {ipc_sections}")  # Debugging Claude Response
+      # Store session data in MongoDB
         db_handler.set_collection("ipc-classifier")
         db_handler.store_session(session_id, {"sections": ipc_sections})
         print(f"Stored IPC sections in MongoDB with session ID: {session_id}")  # Debugging MongoDB Storage
@@ -647,18 +770,50 @@ async def legal_case_research(file: UploadFile = File(...)):
         pdf_text = pdf_text[:max_input_tokens]
         print(f"Text truncated to {max_input_tokens} tokens.")  # Debugging Text Truncation
 
-        # Call OpenAI API for legal case research
-        print("Calling OpenAI API for legal case research...")  # Debugging API Call
-        response = client.chat.completions.create(
-            model="gpt-3.5-turbo-1106",
-            messages=[
-                {"role": "system", "content": "I would like you to be an experienced legal researcher. I will give you the case details and you have to give 5 previous cases along with brief details of the case which are solved by supreme court earlier of the similar type to the case details given along with the probability score for that particular case."},
-                {"role": "user", "content": pdf_text},
+
+        # Call Bedrock Claude for legal case research
+        print("Calling Bedrock Claude for legal case research...")  # Debugging API Call
+        system_prompt = "I would like you to be an experienced legal researcher. I will give you the case details and you have to give 5 previous cases along with brief details of the case which are solved by supreme court earlier of the similar type to the case details given along with the probability score for that particular case."
+        body = {
+            "anthropic_version": "bedrock-2023-05-31",
+            "system": system_prompt,
+            "messages": [
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": pdf_text}
+                    ]
+                }
             ],
-            temperature=0.7
+            "max_tokens": 2048,
+            "temperature": 0.7
+        }
+        response = client.invoke_model(
+            modelId="anthropic.claude-3-sonnet-20240229-v1:0",
+            contentType="application/json",
+            accept="application/json",
+            body=json.dumps(body),
         )
-        research_result = response.choices[0].message.content.strip()
-        print(f"Received legal research result from OpenAI: {research_result}")  # Debugging OpenAI Response
+        response_body = response["body"].read()
+        try:
+            result = json.loads(response_body)
+        except Exception as e:
+            print("Could not parse JSON:", str(e))
+            raise ValueError("Failed to parse Bedrock response as JSON")
+        research_result = None
+        if "results" in result:
+            research_result = result["results"][0]["content"][0]["text"].strip()
+        elif "output" in result:
+            research_result = result["output"]["content"][0]["text"].strip()
+        elif "generation" in result:
+            research_result = result["generation"]["content"][0]["text"].strip()
+        elif isinstance(result, dict) and "content" in result and isinstance(result["content"], list):
+            research_result = result["content"][0].get("text", "").strip()
+        elif isinstance(result, str):
+            research_result = result.strip()
+        else:
+            raise ValueError("Cannot find legal research result in Bedrock response")
+        print(f"Received legal research result from Claude: {research_result}")  # Debugging Claude Response
 
         # Store session data in MongoDB
         db_handler.set_collection("legal-case-research")
@@ -676,7 +831,8 @@ async def legal_case_research(file: UploadFile = File(...)):
         raise HTTPException(status_code=500, detail=f"Error conducting legal case research: {str(e)}")
 
 
-# Endpoint to summarize text
+
+# Endpoint to summarize text using Bedrock Claude
 @app.post("/text-summarizer")
 async def summarize_text(file: UploadFile = File(...)):
     session_id = generate_session_id()
@@ -684,7 +840,7 @@ async def summarize_text(file: UploadFile = File(...)):
     try:
         # Save the uploaded file
         save_uploaded_file(file, save_path)
-        print(f"File uploaded: {file.filename}")  # Debugging File Upload
+        print(f"File uploaded: {file.filename}")
 
         # Generate a view URL for the uploaded file
         view_url = f"/view_document/{file.filename}"
@@ -692,41 +848,78 @@ async def summarize_text(file: UploadFile = File(...)):
         # Extract text from the uploaded file
         if file.filename.endswith(".pdf"):
             extracted_text = extract_text_from_pdf(io.BytesIO(open(save_path, 'rb').read()))
-            print(f"Extracted Text: {extracted_text[:100]}...")  # Debugging Extracted Text Preview
+            print(f"Extracted Text: {extracted_text[:100]}...")
         else:
             raise HTTPException(status_code=400, detail="Unsupported file type.")
 
         # Truncate text if necessary
         max_input_tokens = 16385
         extracted_text = extracted_text[:max_input_tokens]
-        print(f"Text truncated to {max_input_tokens} tokens.")  # Debugging Text Truncation
+        print(f"Text truncated to {max_input_tokens} tokens.")
 
-        # Call OpenAI API for text summarization
-        print("Calling OpenAI API for text summarization...")  # Debugging API Call
-        response = client.chat.completions.create(
-            model="gpt-3.5-turbo",
-            messages=[
-                {"role": "system", "content": "Summarize the document content."},
-                {"role": "user", "content": extracted_text},
+        # Prepare Claude 3 Bedrock payload
+        body = {
+            "anthropic_version": "bedrock-2023-05-31",
+            "system": "You are an expert legal document summarizer. Summarize the following document in a concise and coherent manner, highlighting the key points and main ideas without losing any essential information.",
+            "messages": [
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": extracted_text}
+                    ]
+                }
             ],
-            temperature=0.7
+            "max_tokens": 2048,
+            "temperature": 0.7
+        }
+
+        print("Calling Claude 3 on Bedrock for summarization...")
+        response = client.invoke_model(
+            modelId="anthropic.claude-3-sonnet-20240229-v1:0",
+            contentType="application/json",
+            accept="application/json",
+            body=json.dumps(body),
         )
-        summary = response.choices[0].message.content.strip()
-        print(f"Received summary from OpenAI: {summary}")  # Debugging OpenAI Response
+
+        response_body = response["body"].read()
+        print("Raw Bedrock response body:", response_body)
+
+        try:
+            result = json.loads(response_body)
+            print("Parsed Bedrock JSON response:", json.dumps(result, indent=2))
+        except Exception as e:
+            print("Could not parse JSON:", str(e))
+            raise ValueError("Failed to parse Bedrock response as JSON")
+
+        summary = None
+        if "results" in result:
+            summary = result["results"][0]["content"][0]["text"].strip()
+        elif "output" in result:
+            summary = result["output"]["content"][0]["text"].strip()
+        elif "generation" in result:
+            summary = result["generation"]["content"][0]["text"].strip()
+        elif isinstance(result, dict) and "content" in result and isinstance(result["content"], list):
+            summary = result["content"][0].get("text", "").strip()
+        elif isinstance(result, str):
+            summary = result.strip()
+        else:
+            raise ValueError("Cannot find generated summary in Bedrock response")
+
+        print(f"Received summary from Claude 3: {summary}")
 
         # Store session data in MongoDB
         db_handler.set_collection("text-summarizer")
         db_handler.store_session(session_id, {"response": summary})
-        print(f"Stored summary in MongoDB with session ID: {session_id}")  # Debugging MongoDB Storage
+        print(f"Stored summary in MongoDB with session ID: {session_id}")
 
         return {
             "session_id": session_id,
             "summary": summary,
-            "view_url": view_url  # Return the view URL for the uploaded document
+            "view_url": view_url
         }
 
     except Exception as e:
-        print(f"Error in summarizing text: {str(e)}")  # Debugging Error
+        print(f"Error in summarizing text: {str(e)}")
         raise HTTPException(status_code=500, detail=f"Error summarizing text: {str(e)}")
 
 
@@ -806,19 +999,25 @@ async def continue_legal_research_conversation(conversation: ConversationInput):
             print("Same response as previous session. Skipping API call.")  # Debugging Duplicate Input
             return {"session_id": conversation.session_id, "response": previous_response}
 
-        # Call OpenAI API for conversation continuation
-        print("Calling OpenAI API for Legal Research conversation continuation...")  # Debugging API Call
-        response = client.chat.completions.create(
-            model="gpt-3.5-turbo",
-            messages=[
-                {"role": "system", "content": "Continue the legal research conversation based on previous response."},
-                {"role": "user", "content": previous_response},
-                {"role": "user", "content": conversation.user_input}
-            ],
-            temperature=0.7
+        # Call Bedrock Claude for conversation continuation
+        print("Calling Bedrock Claude for Legal Research conversation continuation...")  # Debugging API Call
+        prompt = f"Previous response: {previous_response}\nUser input: {conversation.user_input}\nContinue the legal research conversation based on the above."
+        payload = {
+            "anthropic_version": "bedrock-2023-05-31",
+            "max_tokens": 4096,
+            "system": "You are a legal research assistant. Continue the legal research conversation based on the previous response and the new user input.",
+            "messages": [
+                {"role": "user", "content": prompt}
+            ]
+        }
+        response = client.invoke_model(
+            modelId="anthropic.claude-3-sonnet-20240229-v1:0",
+            body=json.dumps(payload),
+            contentType="application/json"
         )
-        follow_up_response = response.choices[0].message.content.strip()
-        print(f"Received follow-up Legal Research response: {follow_up_response}")  # Debugging OpenAI Response
+        response_body = json.loads(response["body"].read()) if hasattr(response["body"], "read") else json.loads(response["body"])
+        follow_up_response = response_body["content"][0]["text"].strip() if "content" in response_body and response_body["content"] else "No response from model."
+        print(f"Received follow-up Legal Research response: {follow_up_response}")  # Debugging Bedrock Response
 
         # Store session data in MongoDB
         db_handler.store_session(conversation.session_id, {"response": follow_up_response})
@@ -830,7 +1029,7 @@ async def continue_legal_research_conversation(conversation: ConversationInput):
         print(f"Error in continuing Legal Research conversation: {str(e)}")  # Debugging Error
         raise HTTPException(status_code=500, detail=f"Error continuing Legal Research conversation: {str(e)}")
 
-# @app.post("/upload_document/")
+# @app.post("/upload_document/")w
 # async def upload_document(file: UploadFile = File(...)):
 #     try:
 #         print(f"Received file: {file.filename}")
@@ -1039,8 +1238,56 @@ async def review_contract_route(file: UploadFile = File(...)):
             buffer.write(await file.read())
         print(f"File saved to: {file_location}")  # Debugging File Save
 
-        # Call the review contract function with the file path
-        reviewed_contract = review_contract(file_location)
+        # Call Bedrock Claude for contract review
+        print("Calling Bedrock Claude for contract review...")
+        # Read contract text with encoding fallback
+        try:
+            with open(file_location, "r", encoding="utf-8") as f:
+                contract_text = f.read()
+        except UnicodeDecodeError:
+            with open(file_location, "r", encoding="latin-1") as f:
+                contract_text = f.read()
+        # Prompt for contract review
+        system_prompt = "You are a legal expert. Review the following contract and provide a detailed analysis, highlighting any potential issues, risks, or missing clauses."
+        body = {
+            "anthropic_version": "bedrock-2023-05-31",
+            "system": system_prompt,
+            "messages": [
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": contract_text}
+                    ]
+                }
+            ],
+            "max_tokens": 2048,
+            "temperature": 0.7
+        }
+        response = client.invoke_model(
+            modelId="anthropic.claude-3-sonnet-20240229-v1:0",
+            contentType="application/json",
+            accept="application/json",
+            body=json.dumps(body),
+        )
+        response_body = response["body"].read()
+        try:
+            result = json.loads(response_body)
+        except Exception as e:
+            print("Could not parse JSON:", str(e))
+            raise ValueError("Failed to parse Bedrock response as JSON")
+        reviewed_contract = None
+        if "results" in result:
+            reviewed_contract = result["results"][0]["content"][0]["text"].strip()
+        elif "output" in result:
+            reviewed_contract = result["output"]["content"][0]["text"].strip()
+        elif "generation" in result:
+            reviewed_contract = result["generation"]["content"][0]["text"].strip()
+        elif isinstance(result, dict) and "content" in result and isinstance(result["content"], list):
+            reviewed_contract = result["content"][0].get("text", "").strip()
+        elif isinstance(result, str):
+            reviewed_contract = result.strip()
+        else:
+            raise ValueError("Cannot find reviewed contract in Bedrock response")
         print(f"Reviewed Contract: {reviewed_contract}")  # Debugging Reviewed Contract
         return {"reviewed_contract": reviewed_contract}
     except Exception as e:
@@ -1062,12 +1309,50 @@ async def recommend_clauses_route(contract_type: str, file: UploadFile = File(..
         # Remove the temporary file after extraction
         os.remove(temp_file_path)
 
-        # Call the recommend clauses function with extracted text
-        additional_clauses = recommend_clauses(contract_type, extracted_text)
+        # Call Bedrock Claude for clause recommendation
+        print("Calling Bedrock Claude for clause recommendation...")
+        system_prompt = f"You are a legal expert. Based on the following contract type: {contract_type}, and the provided contract text, recommend additional clauses that should be included to make the contract more robust and comprehensive."
+        body = {
+            "anthropic_version": "bedrock-2023-05-31",
+            "system": system_prompt,
+            "messages": [
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": extracted_text}
+                    ]
+                }
+            ],
+            "max_tokens": 2048,
+            "temperature": 0.7
+        }
+        response = client.invoke_model(
+            modelId="anthropic.claude-3-sonnet-20240229-v1:0",
+            contentType="application/json",
+            accept="application/json",
+            body=json.dumps(body),
+        )
+        response_body = response["body"].read()
+        try:
+            result = json.loads(response_body)
+        except Exception as e:
+            print("Could not parse JSON:", str(e))
+            raise ValueError("Failed to parse Bedrock response as JSON")
+        additional_clauses = None
+        if "results" in result:
+            additional_clauses = result["results"][0]["content"][0]["text"].strip()
+        elif "output" in result:
+            additional_clauses = result["output"]["content"][0]["text"].strip()
+        elif "generation" in result:
+            additional_clauses = result["generation"]["content"][0]["text"].strip()
+        elif isinstance(result, dict) and "content" in result and isinstance(result["content"], list):
+            additional_clauses = result["content"][0].get("text", "").strip()
+        elif isinstance(result, str):
+            additional_clauses = result.strip()
+        else:
+            raise ValueError("Cannot find additional clauses in Bedrock response")
         print(f"Recommended Clauses: {additional_clauses}")  # Debugging Output
-
         return {"additional_clauses": additional_clauses}
-    
     except Exception as e:
         print(f"Error in recommend_clauses_route: {str(e)}")  # Debugging
         raise HTTPException(status_code=500, detail=str(e))
@@ -1119,8 +1404,56 @@ async def summarize_contract_route(file: UploadFile = File(...)):
             buffer.write(await file.read())
         print(f"File saved to: {file_location}")  # Debugging File Save
 
-        # Call the summarize_contract function with the file path
-        contract_summary = summarize_contract(file_location)
+        # Extract text from the uploaded file
+        try:
+            with open(file_location, "r", encoding="utf-8") as f:
+                contract_text = f.read()
+        except UnicodeDecodeError:
+            with open(file_location, "r", encoding="latin-1") as f:
+                contract_text = f.read()
+
+        # Call Bedrock Claude for contract summarization
+        print("Calling Bedrock Claude for contract summarization...")
+        system_prompt = "You are a legal expert. Summarize the following contract in a concise and clear manner, highlighting the key points, obligations, and any important clauses."
+        body = {
+            "anthropic_version": "bedrock-2023-05-31",
+            "system": system_prompt,
+            "messages": [
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": contract_text}
+                    ]
+                }
+            ],
+            "max_tokens": 2048,
+            "temperature": 0.7
+        }
+        response = client.invoke_model(
+            modelId="anthropic.claude-3-sonnet-20240229-v1:0",
+            contentType="application/json",
+            accept="application/json",
+            body=json.dumps(body),
+        )
+        response_body = response["body"].read()
+        try:
+            result = json.loads(response_body)
+        except Exception as e:
+            print("Could not parse JSON:", str(e))
+            raise ValueError("Failed to parse Bedrock response as JSON")
+        contract_summary = None
+        if "results" in result:
+            contract_summary = result["results"][0]["content"][0]["text"].strip()
+        elif "output" in result:
+            contract_summary = result["output"]["content"][0]["text"].strip()
+        elif "generation" in result:
+            contract_summary = result["generation"]["content"][0]["text"].strip()
+        elif isinstance(result, dict) and "content" in result and isinstance(result["content"], list):
+            contract_summary = result["content"][0].get("text", "").strip()
+        elif isinstance(result, str):
+            contract_summary = result.strip()
+        else:
+            raise ValueError("Cannot find contract summary in Bedrock response")
         print(f"Contract Summary: {contract_summary}")  # Debugging Contract Summary
         return {"contract_summary": contract_summary}
     except Exception as e:
@@ -1143,8 +1476,72 @@ async def compare_contracts_route(file_v1: UploadFile = File(...), file_v2: Uplo
             buffer.write(await file_v2.read())
         print(f"File V2 saved to: {file_location_v2}")  # Debugging File Save
 
-        # Call the compare_contract_versions function to analyze the differences
-        changes_summary = compare_contract_versions(file_location_v1, file_location_v2)
+        # Extract text from both files
+        try:
+            with open(file_location_v1, "r", encoding="utf-8") as f1:
+                text_v1 = f1.read()
+        except UnicodeDecodeError:
+            with open(file_location_v1, "r", encoding="latin-1") as f1:
+                text_v1 = f1.read()
+
+        try:
+            with open(file_location_v2, "r", encoding="utf-8") as f2:
+                text_v2 = f2.read()
+        except UnicodeDecodeError:
+            with open(file_location_v2, "r", encoding="latin-1") as f2:
+                text_v2 = f2.read()
+
+        # Call Bedrock Claude for contract comparison
+        print("Calling Bedrock Claude for contract comparison...")
+        system_prompt = "You are a legal expert. Compare the following two contract versions and provide a detailed summary of the changes, additions, and removals. Highlight any important differences, risks, or improvements."
+        prompt = f"""
+Contract Version 1:
+{text_v1}
+
+Contract Version 2:
+{text_v2}
+
+Compare the two contracts and summarize the key differences, additions, removals, and any legal implications.
+"""
+        body = {
+            "anthropic_version": "bedrock-2023-05-31",
+            "system": system_prompt,
+            "messages": [
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": prompt}
+                    ]
+                }
+            ],
+            "max_tokens": 2048,
+            "temperature": 0.7
+        }
+        response = client.invoke_model(
+            modelId="anthropic.claude-3-sonnet-20240229-v1:0",
+            contentType="application/json",
+            accept="application/json",
+            body=json.dumps(body),
+        )
+        response_body = response["body"].read()
+        try:
+            result = json.loads(response_body)
+        except Exception as e:
+            print("Could not parse JSON:", str(e))
+            raise ValueError("Failed to parse Bedrock response as JSON")
+        changes_summary = None
+        if "results" in result:
+            changes_summary = result["results"][0]["content"][0]["text"].strip()
+        elif "output" in result:
+            changes_summary = result["output"]["content"][0]["text"].strip()
+        elif "generation" in result:
+            changes_summary = result["generation"]["content"][0]["text"].strip()
+        elif isinstance(result, dict) and "content" in result and isinstance(result["content"], list):
+            changes_summary = result["content"][0].get("text", "").strip()
+        elif isinstance(result, str):
+            changes_summary = result.strip()
+        else:
+            raise ValueError("Cannot find changes summary in Bedrock response")
         print(f"Changes Summary: {changes_summary}")  # Debugging Changes Summary
         return {"changes_summary": changes_summary}
     except Exception as e:
@@ -1256,18 +1653,24 @@ def generate_employee_agreement(agreement_details):
     {jd['additional_clauses']}
     """
 
-    # Call OpenAI's GPT-3.5 Turbo API to generate the agreement
-    response = client.chat.completions.create(
-        model="gpt-3.5-turbo",
-        messages=[
-            {"role": "system", "content": "You are a highly skilled legal assistant specializing in drafting comprehensive corporate employee agreements. Provide a detailed and legally accurate employee agreement based on the provided details. Generate at least 7000 words."},
+    # Call Bedrock Claude to generate the agreement
+    payload = {
+        "anthropic_version": "bedrock-2023-05-31",
+        "max_tokens": 4096,
+        "system": "You are a highly skilled legal assistant specializing in drafting comprehensive corporate employee agreements. Provide a detailed and legally accurate employee agreement based on the provided details. Generate at least 7000 words.",
+        "messages": [
             {"role": "user", "content": prompt}
-        ],
-        max_tokens=4096,
-        temperature=0.5
+        ]
+    }
+
+    response = client.invoke_model(
+        modelId="anthropic.claude-3-sonnet-20240229-v1:0",
+        body=json.dumps(payload),
+        contentType="application/json"
     )
 
-    agreement_text = response.choices[0].message.content.strip()
+    response_body = json.loads(response["body"].read()) if hasattr(response["body"], "read") else json.loads(response["body"])
+    agreement_text = response_body["content"][0]["text"].strip() if "content" in response_body and response_body["content"] else "No response from model."
 
     # Save the agreement to a Word document inside employee_agreement folder
     document_directory = "generated_documents/employee_agreement"
@@ -1531,18 +1934,24 @@ def generate_corporate_nda(party_a, party_b, jurisdiction, nda_details):
     {jd['additional_clauses']}
     """
 
-    # Call OpenAI's GPT-3.5 Turbo API to generate the NDA
-    response = client.chat.completions.create(
-        model="gpt-3.5-turbo",
-        messages=[
-            {"role": "system", "content": "You are a highly skilled legal assistant specializing in drafting comprehensive corporate Non-Disclosure Agreements (NDAs). Provide the full NDA based on the details provided, ensuring all clauses are included and compliant with the specified jurisdiction. Generate at least 7500 words."},
+    # Call Bedrock Claude to generate the NDA
+    payload = {
+        "anthropic_version": "bedrock-2023-05-31",
+        "max_tokens": 4096,
+        "system": "You are a highly skilled legal assistant specializing in drafting comprehensive corporate Non-Disclosure Agreements (NDAs). Provide the full NDA based on the details provided, ensuring all clauses are included and compliant with the specified jurisdiction. Generate at least 7500 words.",
+        "messages": [
             {"role": "user", "content": prompt}
-        ],
-        max_tokens=4096,
-        temperature=0.5
+        ]
+    }
+
+    response = client.invoke_model(
+        modelId="anthropic.claude-3-sonnet-20240229-v1:0",
+        body=json.dumps(payload),
+        contentType="application/json"
     )
 
-    nda_agreement = response.choices[0].message.content.strip()
+    response_body = json.loads(response["body"].read()) if hasattr(response["body"], "read") else json.loads(response["body"])
+    nda_agreement = response_body["content"][0]["text"].strip() if "content" in response_body and response_body["content"] else "No response from model."
     return nda_agreement
 
 # Endpoint to handle chat-based interaction for NDA
