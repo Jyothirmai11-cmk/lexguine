@@ -42,7 +42,6 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Initialize OpenAI client with API key from environment variables
 #Enables Cross-Origin Resource Sharing (CORS) so the API can accept requests from different origins.
 
 aws_access_key = os.getenv("AWS_ACCESS_KEY_ID")
@@ -50,7 +49,6 @@ aws_secret_key = os.getenv("AWS_SECRET_ACCESS_KEY")
 aws_region = os.getenv("AWS_REGION")
 
 
-# Example: Bedrock client (for LLMs, like OpenAI equivalent)
 client = boto3.client(
     service_name="bedrock-runtime",
     region_name=aws_region,
@@ -282,7 +280,7 @@ def chunk_text(text, max_tokens=500):
 def generate_embeddings(text_list: List[str]) -> List[List[float]]:
     try:
         embeddings = []
-        batch_size = 20  # OpenAI recommends batching for efficiency
+        batch_size = 20  
 
         for i in range(0, len(text_list), batch_size):
             batch = text_list[i:i+batch_size]
@@ -657,7 +655,7 @@ async def classify_ipc(file: UploadFile = File(...)):
         pdf_text = pdf_text[:max_input_tokens]
         print(f"Text truncated to {max_input_tokens} tokens.")  # Debugging Text Truncation
 
-        # Call OpenAI API for IPC classification
+       
         #Call Bedrock Claude for IPC classification
         print("Calling Bedrock Claude for IPC classification...")  # Debugging API Call
         system_prompt ="""I would like you to be an experienced legal professional who provides both the relevant IPC sections and the reasons for their applicability based on the details of a given Indian legal case. First, you will identify the relevant IPC sections for the case. After identifying the sections, you will provide 5 reasons why the case is related to those particular IPC sections.
@@ -949,19 +947,48 @@ async def continue_ipc_conversation(conversation: ConversationInput):
             print("Same sections as previous session. Skipping API call.")  # Debugging Duplicate Input
             return {"session_id": conversation.session_id, "response": previous_sections}
 
-        # Call OpenAI API for conversation continuation
-        print("Calling OpenAI API for IPC conversation continuation...")  # Debugging API Call
-        response = client.chat.completions.create(
-            model="gpt-3.5-turbo",
-            messages=[
-                {"role": "system", "content": "Continue the IPC classification conversation based on previous sections."},
-                {"role": "user", "content": previous_sections},
-                {"role": "user", "content": conversation.user_input}
+        # Call Bedrock Claude for conversation continuation
+        print("Calling Bedrock Claude for IPC conversation continuation...")  # Debugging API Call
+        payload = {
+            "anthropic_version": "bedrock-2023-05-31",
+            "system": "Continue the IPC classification conversation based on previous sections.",
+            "messages": [
+                {"role": "user", "content": [
+                    {"type": "text", "text": previous_sections}
+                ]},
+                {"role": "user", "content": [
+                    {"type": "text", "text": conversation.user_input}
+                ]}
             ],
-            temperature=0.7
+            "max_tokens": 2048,
+            "temperature": 0.7
+        }
+        response = client.invoke_model(
+            modelId="anthropic.claude-3-sonnet-20240229-v1:0",
+            body=json.dumps(payload),
+            contentType="application/json",
+            accept="application/json"
         )
-        follow_up_response = response.choices[0].message.content.strip()
-        print(f"Received follow-up IPC response: {follow_up_response}")  # Debugging OpenAI Response
+        response_body = response["body"].read()
+        try:
+            result = json.loads(response_body)
+        except Exception as e:
+            print("Could not parse JSON:", str(e))
+            raise ValueError("Failed to parse Bedrock response as JSON")
+        follow_up_response = None
+        if "results" in result:
+            follow_up_response = result["results"][0]["content"][0]["text"].strip()
+        elif "output" in result:
+            follow_up_response = result["output"]["content"][0]["text"].strip()
+        elif "generation" in result:
+            follow_up_response = result["generation"]["content"][0]["text"].strip()
+        elif isinstance(result, dict) and "content" in result and isinstance(result["content"], list):
+            follow_up_response = result["content"][0].get("text", "").strip()
+        elif isinstance(result, str):
+            follow_up_response = result.strip()
+        else:
+            raise ValueError("Cannot find follow-up IPC response in Bedrock response")
+        print(f"Received follow-up IPC response from Claude: {follow_up_response}")  # Debugging Claude Response
 
         # Store the new response under 'sections'
         db_handler.store_session(conversation.session_id, {"sections": follow_up_response})
@@ -1209,18 +1236,44 @@ async def query_document(query: DocumentQuery):
         prompt = f"Answer the question based on the context below.\n\nContext: {context}\n\nQuestion: {query.question}\nAnswer:"
         print(f"Generated prompt: {prompt}")  # Debugging Prompt
 
-        response = client.chat.completions.create(
-            model="gpt-3.5-turbo",
-            messages=[
-                {"role": "system", "content": "You are an experienced legal professional assistant."},
-                {"role": "user", "content": prompt}
+        # Use Bedrock Claude for answering the question
+        body = {
+            "anthropic_version": "bedrock-2023-05-31",
+            "system": "You are an experienced legal professional assistant.",
+            "messages": [
+                {"role": "user", "content": [
+                    {"type": "text", "text": prompt}
+                ]}
             ],
-            temperature=0.7,
-            max_tokens=500
+            "max_tokens": 1024,
+            "temperature": 0.7
+        }
+        response = client.invoke_model(
+            modelId="anthropic.claude-3-sonnet-20240229-v1:0",
+            body=json.dumps(body),
+            contentType="application/json",
+            accept="application/json"
         )
-        print(f"OpenAI Chat Completion response: {response}")  # Debugging OpenAI Response
-
-        answer = response.choices[0].message.content.strip()
+        response_body = response["body"].read()
+        try:
+            result = json.loads(response_body)
+        except Exception as e:
+            print("Could not parse JSON:", str(e))
+            raise ValueError("Failed to parse Bedrock response as JSON")
+        answer = None
+        if "results" in result:
+            answer = result["results"][0]["content"][0]["text"].strip()
+        elif "output" in result:
+            answer = result["output"]["content"][0]["text"].strip()
+        elif "generation" in result:
+            answer = result["generation"]["content"][0]["text"].strip()
+        elif isinstance(result, dict) and "content" in result and isinstance(result["content"], list):
+            answer = result["content"][0].get("text", "").strip()
+        elif isinstance(result, str):
+            answer = result.strip()
+        else:
+            raise ValueError("Cannot find answer in Bedrock response")
+        print(f"Received answer from Claude: {answer}")  # Debugging Claude Response
         return {"question": query.question, "answer": answer}
     except Exception as e:
         print(f"Exception in query_document: {str(e)}")  # Debugging Exception
@@ -2280,87 +2333,112 @@ def generate_lease_contract(party_a, party_b, jurisdiction, lease_details):
         Any additional terms and conditions mutually agreed upon by the parties.
     """
 
-    # Build the prompt for GPT-3.5 Turbo
+    # Build the prompt for Bedrock Claude
+    import json
     prompt = f"""
-    Draft a comprehensive Corporate Lease Agreement between {party_a} (Landlord) and {party_b} (Tenant) under the jurisdiction of {jurisdiction.title()}.
-    The agreement should be very detailed and include all clauses as per the specified jurisdiction. Do not miss anything.
+Draft a comprehensive Corporate Lease Agreement between {party_a} (Landlord) and {party_b} (Tenant) under the jurisdiction of {jurisdiction.title()}.
+The agreement should be very detailed and include all clauses as per the specified jurisdiction. Do not miss anything.
 
-    **Agreement Date:** {lease_details['agreement_date']}
+**Agreement Date:** {lease_details['agreement_date']}
 
-    **Parties:**
-    - **Landlord:**
-      - Name: {lease_details['landlord_name']}
-      - Address: {lease_details['landlord_address']}
-      - Contact Number: {lease_details['landlord_contact']}
-      - Email: {lease_details['landlord_email']}
-      - {jd['id_type']}: {lease_details['landlord_id']}
-    - **Tenant:**
-      - Company Name: {lease_details['tenant_company_name']}
-      - Registered Address: {lease_details['tenant_registered_address']}
-      - Contact Person: {lease_details['tenant_contact_person']}
-      - Contact Number: {lease_details['tenant_contact_number']}
-      - Email: {lease_details['tenant_email']}
-      - {jd['id_type']}: {lease_details['tenant_id']}
+**Parties:**
+- **Landlord:**
+  - Name: {lease_details['landlord_name']}
+  - Address: {lease_details['landlord_address']}
+  - Contact Number: {lease_details['landlord_contact']}
+  - Email: {lease_details['landlord_email']}
+  - {jd['id_type']}: {lease_details['landlord_id']}
+- **Tenant:**
+  - Company Name: {lease_details['tenant_company_name']}
+  - Registered Address: {lease_details['tenant_registered_address']}
+  - Contact Person: {lease_details['tenant_contact_person']}
+  - Contact Number: {lease_details['tenant_contact_number']}
+  - Email: {lease_details['tenant_email']}
+  - {jd['id_type']}: {lease_details['tenant_id']}
 
-    **Premises:**
-    - Property Address: {lease_details['property_address']}
-    - Location Details: {lease_details['property_location']}
-    - Structure Type: {lease_details['structure_type']}
-    - Area Size: {lease_details['area_size']}
-    - Facilities Included: {lease_details['facilities']}
-    - Permitted Use: {lease_details['permitted_use']}
+**Premises:**
+- Property Address: {lease_details['property_address']}
+- Location Details: {lease_details['property_location']}
+- Structure Type: {lease_details['structure_type']}
+- Area Size: {lease_details['area_size']}
+- Facilities Included: {lease_details['facilities']}
+- Permitted Use: {lease_details['permitted_use']}
 
-    **Lease Term:**
-    - Lease Duration: {lease_details['lease_duration']}
-    - Commencement Date: {lease_details['commencement_date']}
-    - Lease Ending Date: {lease_details['lease_ending_date']}
-    - Renewal Options: {lease_details['renewal_options']}
+**Lease Term:**
+- Lease Duration: {lease_details['lease_duration']}
+- Commencement Date: {lease_details['commencement_date']}
+- Lease Ending Date: {lease_details['lease_ending_date']}
+- Renewal Options: {lease_details['renewal_options']}
 
-    **Financial Terms:**
-    - Total Annual Rent: {jd['currency']} {lease_details['total_annual_rent']}
-    - Installment Amounts: {jd['currency']} {lease_details['installment_amounts']}
-    - Payment Frequency: {lease_details['payment_frequency']}
-    - Payment Method: {lease_details['payment_method']}
-    - Security Deposit Amount: {jd['currency']} {lease_details['security_deposit_amount']}
-    - Security Deposit Conditions: {lease_details['security_deposit_conditions']}
-    - Late Fee Penalties: {jd['currency']} {lease_details['late_fee_penalties']}
-    - Taxes: {lease_details['tax_details']}
+**Financial Terms:**
+- Total Annual Rent: {jd['currency']} {lease_details['total_annual_rent']}
+- Installment Amounts: {jd['currency']} {lease_details['installment_amounts']}
+- Payment Frequency: {lease_details['payment_frequency']}
+- Payment Method: {lease_details['payment_method']}
+- Security Deposit Amount: {jd['currency']} {lease_details['security_deposit_amount']}
+- Security Deposit Conditions: {lease_details['security_deposit_conditions']}
+- Late Fee Penalties: {jd['currency']} {lease_details['late_fee_penalties']}
+- Taxes: {lease_details['tax_details']}
 
-    **Responsibilities and Obligations:**
-    - Maintenance Responsibilities: {lease_details['maintenance_responsibilities']}
-    - Utilities Responsibilities: {lease_details['utilities_responsibilities']}
-    - Subleasing Terms: {lease_details['sublease_terms']}
-    - Alterations and Improvements: {lease_details['alterations_policy']}
-    - Insurance Requirements: {lease_details['insurance_requirements']}
-    - Compliance Requirements: {lease_details['compliance_requirements']}
-    - Environmental Conditions: {lease_details['environmental_conditions']}
-    - Confidentiality Terms: {lease_details['confidentiality_terms']}
-    - Notice Period for Breaches: {lease_details['notice_periods']} days
-    - Termination Notice Period: {lease_details['termination_notice_period']} days
+**Responsibilities and Obligations:**
+- Maintenance Responsibilities: {lease_details['maintenance_responsibilities']}
+- Utilities Responsibilities: {lease_details['utilities_responsibilities']}
+- Subleasing Terms: {lease_details['sublease_terms']}
+- Alterations and Improvements: {lease_details['alterations_policy']}
+- Insurance Requirements: {lease_details['insurance_requirements']}
+- Compliance Requirements: {lease_details['compliance_requirements']}
+- Environmental Conditions: {lease_details['environmental_conditions']}
+- Confidentiality Terms: {lease_details['confidentiality_terms']}
+- Notice Period for Breaches: {lease_details['notice_periods']} days
+- Termination Notice Period: {lease_details['termination_notice_period']} days
 
-    **Standard Clauses:**
-    {standard_clauses}
+**Standard Clauses:**
+{standard_clauses}
 
-    **Signatures:**
-    - Landlord Signature Date: {lease_details['landlord_signature_date']}
-    - Tenant Signature Date: {lease_details['tenant_signature_date']}
-    - Witness Signature Date: {lease_details['witness_signature_date']}
+**Signatures:**
+- Landlord Signature Date: {lease_details['landlord_signature_date']}
+- Tenant Signature Date: {lease_details['tenant_signature_date']}
+- Witness Signature Date: {lease_details['witness_signature_date']}
 
-    Ensure that the agreement includes all standard clauses for corporate lease agreements, adjusted for the specified jurisdiction, and is drafted in clear, formal legal language.
-    """
+Ensure that the agreement includes all standard clauses for corporate lease agreements, adjusted for the specified jurisdiction, and is drafted in clear, formal legal language.
+"""
 
-    # Call OpenAI GPT-3.5 Turbo API to generate the agreement
-    response = client.chat.completions.create(
-        model="gpt-3.5-turbo",
-        messages=[
-            {"role": "system", "content": "You are a highly skilled legal assistant specializing in drafting comprehensive corporate lease agreements. Provide the full lease agreement based on the details provided, ensuring all clauses are included and compliant with the specified jurisdiction. Generate at least 7000 words."},
-            {"role": "user", "content": prompt}
+    body = {
+        "anthropic_version": "bedrock-2023-05-31",
+        "system": "You are a highly skilled legal assistant specializing in drafting comprehensive corporate lease agreements. Provide the full lease agreement based on the details provided, ensuring all clauses are included and compliant with the specified jurisdiction. Generate at least 7000 words.",
+        "messages": [
+            {"role": "user", "content": [
+                {"type": "text", "text": prompt}
+            ]}
         ],
-        max_tokens=4096,
-        temperature=0.5
+        "max_tokens": 4096,
+        "temperature": 0.5
+    }
+    response = client.invoke_model(
+        modelId="anthropic.claude-3-sonnet-20240229-v1:0",
+        body=json.dumps(body),
+        contentType="application/json",
+        accept="application/json"
     )
-
-    lease_agreement = response.choices[0].message.content.strip()
+    response_body = response["body"].read()
+    try:
+        result = json.loads(response_body)
+    except Exception as e:
+        print("Could not parse JSON:", str(e))
+        raise ValueError("Failed to parse Bedrock response as JSON")
+    lease_agreement = None
+    if "results" in result:
+        lease_agreement = result["results"][0]["content"][0]["text"].strip()
+    elif "output" in result:
+        lease_agreement = result["output"]["content"][0]["text"].strip()
+    elif "generation" in result:
+        lease_agreement = result["generation"]["content"][0]["text"].strip()
+    elif isinstance(result, dict) and "content" in result and isinstance(result["content"], list):
+        lease_agreement = result["content"][0].get("text", "").strip()
+    elif isinstance(result, str):
+        lease_agreement = result.strip()
+    else:
+        raise ValueError("Cannot find generated lease agreement in Bedrock response")
     return lease_agreement
 
 # Endpoint to handle chat-based interaction for Lease Agreement
@@ -2818,7 +2896,7 @@ async def get_recent_files(folder_name: str):
 # def generate_embeddings(text_list: List[str]) -> List[List[float]]:
 #     try:
 #         embeddings = []
-#         batch_size = 20  # OpenAI recommends batching for efficiency
+#         batch_size = 20  #  recommends batching for efficiency
 
 #         for i in range(0, len(text_list), batch_size):
 #             batch = text_list[i:i+batch_size]
@@ -2963,7 +3041,7 @@ async def get_recent_files(folder_name: str):
 #             temperature=0.7,
 #             max_tokens=500
 #         )
-#         print(f"OpenAI Chat Completion response: {response}")
+#         
 
 #         answer = response.choices[0].message.content.strip()
 #         return {"question": query.question, "answer": answer}

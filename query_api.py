@@ -4,20 +4,43 @@ import openai
 import os
 import PyPDF2
 import uuid
+import boto3
 from pymongo import MongoClient
-from openai import OpenAI
+
 import shutil  # For saving files locally
 from pathlib import Path  # For handling file paths
 
 # Initialize FastAPI app
 app = FastAPI()
 
-# Initialize OpenAI client (unchanged)
-openai_api_key = os.getenv("OPENAI_API_KEY")
-print(f"OpenAI API Key Loaded: {bool(openai_api_key)}")  # Debugging API Key Load
-client = OpenAI(api_key=openai_api_key)
 
-# MongoDB connection (renamed to avoid conflict with OpenAI client)
+aws_access_key = os.getenv("AWS_ACCESS_KEY_ID")
+aws_secret_key = os.getenv("AWS_SECRET_ACCESS_KEY")
+aws_region = os.getenv("AWS_REGION")
+
+
+client = boto3.client(
+    service_name="bedrock-runtime",
+    region_name=aws_region,
+    aws_access_key_id=aws_access_key,
+    aws_secret_access_key=aws_secret_key
+)
+
+# List and print Bedrock foundation models
+try:
+    bedrock_client = boto3.client(
+        service_name="bedrock",
+        region_name=aws_region,
+        aws_access_key_id=aws_access_key,
+        aws_secret_access_key=aws_secret_key
+    )
+    response = bedrock_client.list_foundation_models()
+    for model in response.get("modelSummaries", []):
+        print(model["modelId"], "-", model["providerName"])
+except Exception as e:
+    print("Error listing Bedrock foundation models:", e)
+
+
 MONGO_URI = os.getenv("MONGO_URI", "mongodb://iicladmin:iiclindia%40123@18.212.60.183:27017/?authSource=admin")
 mongo_client = MongoClient(MONGO_URI)
 db = mongo_client['chat-session']

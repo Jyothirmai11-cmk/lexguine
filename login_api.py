@@ -7,11 +7,29 @@ from pymongo import MongoClient
 from bson.objectid import ObjectId
 import os
 from dotenv import load_dotenv
+import boto3
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.testclient import TestClient
+from civil_law import app
+
+client = TestClient(app)
+
 
 # Load environment variables (e.g., MongoDB URI, JWT secret)
 load_dotenv()
 
+
+aws_access_key = os.getenv("AWS_ACCESS_KEY_ID")
+aws_secret_key = os.getenv("AWS_SECRET_ACCESS_KEY")
+aws_region = os.getenv("AWS_REGION")
+
+# Example: Bedrock client (if needed in the future)
+bedrock_client = boto3.client(
+    service_name="bedrock-runtime",
+    region_name=aws_region,
+    aws_access_key_id=aws_access_key,
+    aws_secret_access_key=aws_secret_key
+)
 # MongoDB setup
 client = MongoClient(os.getenv("MONGO_URI", "mongodb://iicladmin:iiclindia%40123@18.212.60.183:27017/?authSource=admin"))
 db = client["chat-session"]

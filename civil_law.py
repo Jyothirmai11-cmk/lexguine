@@ -17,7 +17,7 @@ aws_secret_key = os.getenv("AWS_SECRET_ACCESS_KEY")
 aws_region = os.getenv("AWS_REGION")
 
 
-# Example: Bedrock client (for LLMs, like OpenAI equivalent)
+# Example: Bedrock client (for LLMs, equivalent)
 client = boto3.client(
     service_name="bedrock-runtime",
     region_name=aws_region,
@@ -96,34 +96,33 @@ def headnote_generator(pdf_text):
     pdf_text = pdf_text[:max_input_tokens]  # Truncate text if needed
 
     try:
-        print("Calling Claude 3 on Bedrock for headnote generation...")
-
-        body = {
-            "anthropic_version": "bedrock-2023-05-31",  # Required for Claude 3
+        print("Calling Bedrock Claude for headnote generation...")
+        payload = {
+            "anthropic_version": "bedrock-2023-05-31",
             "system": "You are an experienced legal professional writing headnotes according to Indian Penal Code (IPC).",
             "messages": [
-                {
-                    "role": "user",
-                    "content": [
-                        {"type": "text", "text": pdf_text}
-                    ]
-                }
+                {"role": "user", "content": [
+                    {"type": "text", "text": pdf_text}
+                ]}
             ],
             "max_tokens": 2048,
             "temperature": 0.7
         }
-
         response = client.invoke_model(
-            modelId="anthropic.claude-3-sonnet-20240229-v1:0",  # Must be enabled in your region
+            modelId="anthropic.claude-3-sonnet-20240229-v1:0",
+            body=json.dumps(payload),
             contentType="application/json",
-            accept="application/json",
-            body=json.dumps(body),
+            accept="application/json"
         )
-
-        # Parse the Bedrock response
-        result = json.loads(response["body"].read())
-        answer = result["results"][0]["content"][0]["text"].strip()
-        print(f"Received headnote response from Claude 3: {answer}")
+        response_body = json.loads(response["body"].read()) if hasattr(response["body"], "read") else json.loads(response["body"])
+        # Claude 3 returns 'content' as a list of dicts with 'text' key
+        if "content" in response_body and response_body["content"] and isinstance(response_body["content"], list):
+            answer = response_body["content"][0]["text"].strip()
+        elif "results" in response_body and response_body["results"] and "content" in response_body["results"][0]:
+            answer = response_body["results"][0]["content"][0]["text"].strip()
+        else:
+            answer = "No response from model."
+        print(f"Received headnote response from Bedrock Claude: {answer}")
 
         # Store session in MongoDB
         db_handler.set_collection("headnote-generation")
@@ -131,57 +130,81 @@ def headnote_generator(pdf_text):
         print(f"Stored headnote in MongoDB with session ID: {session_id}")
 
     except Exception as e:
-        print(f"Error during Bedrock API call for headnote: {str(e)}")
+        print(f"Error during Bedrock Claude API call for headnote: {str(e)}")
         raise e
 
     return answer
 # Function to classify IPC sections and generate reasons for them
 def ipc_classifier_and_reasons(pdf_text):
     session_id = generate_session_id()  # Generate a session ID
-    max_input_tokens = 16385  
+    max_input_tokens = 16385
 
     try:
         pdf_text_for_classifier = pdf_text[:max_input_tokens]
-        print("Calling OpenAI API for IPC section classification.")
-        response = client.chat.completions.create(
-            model="gpt-3.5-turbo",
-            messages=[
-                {"role": "system", "content": """Provide the IPC sections related to an Indian Legal Case."""},
-                {"role": "user", "content": pdf_text_for_classifier},
+        print("Calling Bedrock Claude for IPC section classification.")
+        payload_sections = {
+            "anthropic_version": "bedrock-2023-05-31",
+            "system": "Provide the IPC sections related to an Indian Legal Case.",
+            "messages": [
+                {"role": "user", "content": [
+                    {"type": "text", "text": pdf_text_for_classifier}
+                ]}
             ],
-            temperature=0.7,
-            n=1,
-            stop=None,
-            timeout=30,
+            "max_tokens": 1024,
+            "temperature": 0.7
+        }
+        response_sections = client.invoke_model(
+            modelId="anthropic.claude-3-sonnet-20240229-v1:0",
+            body=json.dumps(payload_sections),
+            contentType="application/json",
+            accept="application/json"
         )
-        ipc_sections = response.choices[0].message.content.strip()
-        print(f"Received IPC sections from OpenAI: {ipc_sections}")
+        response_body_sections = json.loads(response_sections["body"].read()) if hasattr(response_sections["body"], "read") else json.loads(response_sections["body"])
+        if "content" in response_body_sections and response_body_sections["content"] and isinstance(response_body_sections["content"], list):
+            ipc_sections = response_body_sections["content"][0]["text"].strip()
+        elif "results" in response_body_sections and response_body_sections["results"] and "content" in response_body_sections["results"][0]:
+            ipc_sections = response_body_sections["results"][0]["content"][0]["text"].strip()
+        else:
+            ipc_sections = "No response from model."
+        print(f"Received IPC sections from Bedrock Claude: {ipc_sections}")
     except Exception as e:
-        print(f"Error during OpenAI API call for IPC classification: {str(e)}")
+        print(f"Error during Bedrock Claude API call for IPC classification: {str(e)}")
         raise e
 
     try:
         pdf_text_for_reasons = (pdf_text + "\n" + ipc_sections)[:max_input_tokens]
-        print("Calling OpenAI API for reasons related to IPC sections.")
-        response = client.chat.completions.create(
-            model="gpt-3.5-turbo",
-            messages=[
-                {"role": "system", "content": """Provide reasons for why the legal case is related to specific IPC sections."""},
-                {"role": "user", "content": pdf_text_for_reasons},
+        print("Calling Bedrock Claude for reasons related to IPC sections.")
+        payload_reasons = {
+            "anthropic_version": "bedrock-2023-05-31",
+            "system": "Provide reasons for why the legal case is related to specific IPC sections.",
+            "messages": [
+                {"role": "user", "content": [
+                    {"type": "text", "text": pdf_text_for_reasons}
+                ]}
             ],
-            temperature=0.7,
-            n=1,
-            stop=None,
-            timeout=30,
+            "max_tokens": 1024,
+            "temperature": 0.7
+        }
+        response_reasons = client.invoke_model(
+            modelId="anthropic.claude-3-sonnet-20240229-v1:0",
+            body=json.dumps(payload_reasons),
+            contentType="application/json",
+            accept="application/json"
         )
-        reasons = response.choices[0].message.content.strip()
-        print(f"Received reasons from OpenAI: {reasons}")
+        response_body_reasons = json.loads(response_reasons["body"].read()) if hasattr(response_reasons["body"], "read") else json.loads(response_reasons["body"])
+        if "content" in response_body_reasons and response_body_reasons["content"] and isinstance(response_body_reasons["content"], list):
+            reasons = response_body_reasons["content"][0]["text"].strip()
+        elif "results" in response_body_reasons and response_body_reasons["results"] and "content" in response_body_reasons["results"][0]:
+            reasons = response_body_reasons["results"][0]["content"][0]["text"].strip()
+        else:
+            reasons = "No response from model."
+        print(f"Received reasons from Bedrock Claude: {reasons}")
 
         # Direct call to MongoDBHandler to store session
         db_handler.set_collection("ipc-classifier")
         db_handler.store_session(session_id, {"sections": ipc_sections, "reasons": reasons})
     except Exception as e:
-        print(f"Error during OpenAI API call for IPC reasons: {str(e)}")
+        print(f"Error during Bedrock Claude API call for IPC reasons: {str(e)}")
         raise e
 
     return ipc_sections, reasons
@@ -194,26 +217,38 @@ def legal_case_researcher(pdf_text):
     pdf_text = pdf_text[:max_input_tokens]
 
     try:
-        print("Calling OpenAI API for legal case research.")
-        response = client.chat.completions.create(
-            model="gpt-3.5-turbo-1106",
-            messages=[
-                {"role": "system", "content": """Provide 5 previous Supreme Court cases related to the case."""},
-                {"role": "user", "content": pdf_text},
+        print("Calling Bedrock Claude for legal case research.")
+        payload = {
+            "anthropic_version": "bedrock-2023-05-31",
+            "system": "Provide 5 previous Supreme Court cases related to the case.",
+            "messages": [
+                {"role": "user", "content": [
+                    {"type": "text", "text": pdf_text}
+                ]}
             ],
-            temperature=0.7,
-            n=1,
-            stop=None,
-            timeout=30,
+            "max_tokens": 2048,
+            "temperature": 0.7
+        }
+        response = client.invoke_model(
+            modelId="anthropic.claude-3-sonnet-20240229-v1:0",
+            body=json.dumps(payload),
+            contentType="application/json",
+            accept="application/json"
         )
-        answer = response.choices[0].message.content
-        print(f"Received legal case research response from OpenAI: {answer}")
+        response_body = json.loads(response["body"].read()) if hasattr(response["body"], "read") else json.loads(response["body"])
+        if "content" in response_body and response_body["content"] and isinstance(response_body["content"], list):
+            answer = response_body["content"][0]["text"].strip()
+        elif "results" in response_body and response_body["results"] and "content" in response_body["results"][0]:
+            answer = response_body["results"][0]["content"][0]["text"].strip()
+        else:
+            answer = "No response from model."
+        print(f"Received legal case research response from Bedrock Claude: {answer}")
 
         # Direct call to MongoDBHandler to store session
         db_handler.set_collection("legal-case-research")
         db_handler.store_session(session_id, {"response": answer})
     except Exception as e:
-        print(f"Error during OpenAI API call for legal case research: {str(e)}")
+        print(f"Error during Bedrock Claude API call for legal case research: {str(e)}")
         raise e
 
     return answer
@@ -228,26 +263,29 @@ def text_summarizer(file_path):
         extracted_text = extracted_text[:max_input_tokens]
         print(f"Truncated text for summarization: {extracted_text[:100]}...")  # Preview the first 100 characters
 
-        print("Calling OpenAI API for document summarization.")
-        response = client.chat.completions.create(
-            model="gpt-3.5-turbo",
-            messages=[
-                {"role": "system", "content": """Summarize the document content."""},
-                {"role": "user", "content": extracted_text},
-            ],
-            temperature=0.7,
-            n=1,
-            stop=None,
-            timeout=30,
+        print("Calling Bedrock Claude for document summarization.")
+        payload = {
+            "anthropic_version": "bedrock-2023-05-31",
+            "max_tokens": 4096,
+            "system": "Summarize the document content.",
+            "messages": [
+                {"role": "user", "content": extracted_text}
+            ]
+        }
+        response = client.invoke_model(
+            modelId="anthropic.claude-3-sonnet-20240229-v1:0",
+            body=json.dumps(payload),
+            contentType="application/json"
         )
-        summary = response.choices[0].message.content.strip()
-        print(f"Received summary from OpenAI: {summary}")
+        response_body = json.loads(response["body"].read()) if hasattr(response["body"], "read") else json.loads(response["body"])
+        summary = response_body["content"][0]["text"].strip() if "content" in response_body and response_body["content"] else "No response from model."
+        print(f"Received summary from Bedrock Claude: {summary}")
 
         # Direct call to MongoDBHandler to store session
         db_handler.set_collection("text-summarizer")
         db_handler.store_session(session_id, {"response": summary})
     except Exception as e:
-        print(f"Error during OpenAI API call for summarization: {str(e)}")
+        print(f"Error during Bedrock Claude API call for summarization: {str(e)}")
         raise e
     
     return summary
@@ -271,22 +309,35 @@ def continue_conversation(session_id, user_input):
             print("Same response as previous session. Skipping storage.")
             return previous_response
         
-        print("Calling OpenAI API for conversation continuation.")
-        # Proceed to generate a follow-up response if different
-        response = client.chat.completions.create(
-            model="gpt-3.5-turbo",
-            messages=[
-                {"role": "system", "content": """Continue helping the user based on the previous response."""},
-                {"role": "user", "content": previous_response},
-                {"role": "user", "content": user_input}
+        print("Calling Bedrock Claude for conversation continuation.")
+        payload = {
+            "anthropic_version": "bedrock-2023-05-31",
+            "system": "Continue helping the user based on the previous response.",
+            "messages": [
+                {"role": "user", "content": [
+                    {"type": "text", "text": previous_response}
+                ]},
+                {"role": "user", "content": [
+                    {"type": "text", "text": user_input}
+                ]}
             ],
-            temperature=0.7,
-            n=1,
-            stop=None,
-            timeout=30,
+            "max_tokens": 2048,
+            "temperature": 0.7
+        }
+        response = client.invoke_model(
+            modelId="anthropic.claude-3-sonnet-20240229-v1:0",
+            body=json.dumps(payload),
+            contentType="application/json",
+            accept="application/json"
         )
-        follow_up_response = response.choices[0].message.content
-        print(f"Follow-up response from OpenAI: {follow_up_response}")
+        response_body = json.loads(response["body"].read()) if hasattr(response["body"], "read") else json.loads(response["body"])
+        if "content" in response_body and response_body["content"] and isinstance(response_body["content"], list):
+            follow_up_response = response_body["content"][0]["text"].strip()
+        elif "results" in response_body and response_body["results"] and "content" in response_body["results"][0]:
+            follow_up_response = response_body["results"][0]["content"][0]["text"].strip()
+        else:
+            follow_up_response = "No response from model."
+        print(f"Follow-up response from Bedrock Claude: {follow_up_response}")
 
         # Direct call to MongoDBHandler to store session
         db_handler.set_collection("conversation-continuation")

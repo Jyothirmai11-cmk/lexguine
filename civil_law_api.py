@@ -1,1520 +1,15 @@
-# import os
-# from fastapi import FastAPI, UploadFile, File, HTTPException
-# from fastapi.middleware.cors import CORSMiddleware
-# from civil_law import extract_text_from_pdf, headnote_generator, ipc_classifier_and_reasons, legal_case_researcher
-
-# app = FastAPI()
-
-# # CORS configuration
-# origins = ["*"]  # Allow all origins; customize this to allow specific origins
-
-# app.add_middleware(
-#     CORSMiddleware,
-#     allow_origins=origins,  # Specify which origins are allowed
-#     allow_credentials=True,
-#     allow_methods=["*"],  # Allow all methods (GET, POST, PUT, etc.)
-#     allow_headers=["*"],  # Allow all headers
-# )
-
-# # FastAPI endpoint for uploading a PDF and generating a headnote
-# @app.post("/generate_headnote/")
-# async def generate_headnote(file: UploadFile = File(...)):
-#     # Log the received file's details for debugging
-#     print(f"Received file: {file.filename}")
-#     print(f"Content type: {file.content_type}")
-
-#     # Validate the file type
-#     if file.content_type != "application/pdf":
-#         raise HTTPException(status_code=400, detail="Invalid file type. Please upload a PDF file.")
-
-#     # Create a folder in the current directory to save the uploaded file if it doesn't exist
-#     upload_dir = "./uploads"
-#     os.makedirs(upload_dir, exist_ok=True)
-    
-#     # Save the uploaded file temporarily in the current directory
-#     temp_file_path = os.path.join(upload_dir, file.filename)
-#     try:
-#         with open(temp_file_path, "wb") as temp_file:
-#             temp_file.write(await file.read())
-#         print(f"File saved at: {temp_file_path}")
-#     except Exception as e:
-#         print(f"Error saving file: {str(e)}")
-#         raise HTTPException(status_code=500, detail="Error saving the PDF file.")
-    
-#     # Extract text from the PDF
-#     try:
-#         pdf_text = extract_text_from_pdf(temp_file_path)
-#         print(f"Extracted text from PDF: {pdf_text[:200]}")  # Print first 200 characters for debug
-#     except Exception as e:
-#         print(f"Error extracting text from PDF: {str(e)}")
-#         raise HTTPException(status_code=500, detail="Error extracting text from PDF file.")
-    
-#     # Generate headnote using the extracted text
-#     try:
-#         headnote = headnote_generator(pdf_text)
-#     except Exception as e:
-#         print(f"Error generating headnote: {str(e)}")
-#         raise HTTPException(status_code=500, detail="Error generating headnote.")
-
-#     return {"headnote": headnote}
-
-# # FastAPI endpoint for classifying IPC sections and generating reasons
-# @app.post("/classify_ipc/")
-# async def classify_ipc(file: UploadFile = File(...)):
-#     # Log the received file's details for debugging
-#     print(f"Received file: {file.filename}")
-#     print(f"Content type: {file.content_type}")
-
-#     # Validate the file type
-#     if file.content_type != "application/pdf":
-#         raise HTTPException(status_code=400, detail="Invalid file type. Please upload a PDF file.")
-    
-#     # Create a folder in the current directory to save the uploaded file if it doesn't exist
-#     upload_dir = "./uploads"
-#     os.makedirs(upload_dir, exist_ok=True)
-
-#     # Save the uploaded file temporarily in the current directory
-#     temp_file_path = os.path.join(upload_dir, file.filename)
-#     try:
-#         with open(temp_file_path, "wb") as temp_file:
-#             temp_file.write(await file.read())
-#         print(f"File saved at: {temp_file_path}")
-#     except Exception as e:
-#         print(f"Error saving file: {str(e)}")
-#         raise HTTPException(status_code=500, detail="Error saving the PDF file.")
-    
-#     # Extract text from the PDF
-#     try:
-#         pdf_text = extract_text_from_pdf(temp_file_path)
-#         print(f"Extracted text from PDF: {pdf_text[:200]}")  # Print first 200 characters for debug
-#     except Exception as e:
-#         print(f"Error extracting text from PDF: {str(e)}")
-#         raise HTTPException(status_code=500, detail="Error extracting text from PDF file.")
-
-#     # Classify IPC sections and generate reasons
-#     try:
-#         ipc_sections, reasons = ipc_classifier_and_reasons(pdf_text)
-#     except Exception as e:
-#         print(f"Error classifying IPC sections or generating reasons: {str(e)}")
-#         raise HTTPException(status_code=500, detail="Error classifying IPC sections or generating reasons.")
-
-#     return {"ipc_sections": ipc_sections, "reasons": reasons}
-
-# # FastAPI endpoint for researching similar legal cases
-# @app.post("/research_cases/")
-# async def research_cases(file: UploadFile = File(...)):
-#     # Log the received file's details for debugging
-#     print(f"Received file: {file.filename}")
-#     print(f"Content type: {file.content_type}")
-
-#     # Validate the file type
-#     if file.content_type != "application/pdf":
-#         raise HTTPException(status_code=400, detail="Invalid file type. Please upload a PDF file.")
-    
-#     # Create a folder in the current directory to save the uploaded file if it doesn't exist
-#     upload_dir = "./uploads"
-#     os.makedirs(upload_dir, exist_ok=True)
-
-#     # Save the uploaded file temporarily in the current directory
-#     temp_file_path = os.path.join(upload_dir, file.filename)
-#     try:
-#         with open(temp_file_path, "wb") as temp_file:
-#             temp_file.write(await file.read())
-#         print(f"File saved at: {temp_file_path}")
-#     except Exception as e:
-#         print(f"Error saving file: {str(e)}")
-#         raise HTTPException(status_code=500, detail="Error saving the PDF file.")
-    
-#     # Extract text from the PDF
-#     try:
-#         pdf_text = extract_text_from_pdf(temp_file_path)
-#         print(f"Extracted text from PDF: {pdf_text[:200]}")  # Print first 200 characters for debug
-#     except Exception as e:
-#         print(f"Error extracting text from PDF: {str(e)}")
-#         raise HTTPException(status_code=500, detail="Error extracting text from PDF file.")
-
-#     # Research similar legal cases
-#     try:
-#         similar_cases = legal_case_researcher(pdf_text)
-#     except Exception as e:
-#         print(f"Error researching similar cases: {str(e)}")
-#         raise HTTPException(status_code=500, detail="Error researching similar cases.")
-
-#     return {"similar_cases": similar_cases}
-
-#=====================================================================================================
-
-# import os
-# from fastapi import FastAPI, UploadFile, File, HTTPException
-# from fastapi.middleware.cors import CORSMiddleware
-# from civil_law import extract_text_from_pdf, headnote_generator, ipc_classifier_and_reasons, legal_case_researcher, text_summarizer
-
-# app = FastAPI()
-
-# # CORS configuration
-# origins = ["*"]  # Allow all origins; customize this to allow specific origins
-
-# app.add_middleware(
-#     CORSMiddleware,
-#     allow_origins=origins,  # Specify which origins are allowed
-#     allow_credentials=True,
-#     allow_methods=["*"],  # Allow all methods (GET, POST, PUT, etc.)
-#     allow_headers=["*"],  # Allow all headers
-# )
-
-# # FastAPI endpoint for uploading a PDF and generating a headnote
-# @app.post("/generate_headnote/")
-# async def generate_headnote(file: UploadFile = File(...)):
-#     # Log the received file's details for debugging
-#     print(f"Received file: {file.filename}")
-#     print(f"Content type: {file.content_type}")
-
-#     # Validate the file type
-#     if file.content_type != "application/pdf":
-#         raise HTTPException(status_code=400, detail="Invalid file type. Please upload a PDF file.")
-
-#     # Create a folder in the current directory to save the uploaded file if it doesn't exist
-#     upload_dir = "./uploads"
-#     os.makedirs(upload_dir, exist_ok=True)
-    
-#     # Save the uploaded file temporarily in the current directory
-#     temp_file_path = os.path.join(upload_dir, file.filename)
-#     try:
-#         with open(temp_file_path, "wb") as temp_file:
-#             temp_file.write(await file.read())
-#         print(f"File saved at: {temp_file_path}")
-#     except Exception as e:
-#         print(f"Error saving file: {str(e)}")
-#         raise HTTPException(status_code=500, detail="Error saving the PDF file.")
-    
-#     # Extract text from the PDF
-#     try:
-#         pdf_text = extract_text_from_pdf(temp_file_path)
-#         print(f"Extracted text from PDF: {pdf_text[:200]}")  # Print first 200 characters for debug
-#     except Exception as e:
-#         print(f"Error extracting text from PDF: {str(e)}")
-#         raise HTTPException(status_code=500, detail="Error extracting text from PDF file.")
-    
-#     # Generate headnote using the extracted text
-#     try:
-#         headnote = headnote_generator(pdf_text)
-#     except Exception as e:
-#         print(f"Error generating headnote: {str(e)}")
-#         raise HTTPException(status_code=500, detail="Error generating headnote.")
-
-#     return {"headnote": headnote}
-
-# # FastAPI endpoint for classifying IPC sections and generating reasons
-# @app.post("/classify_ipc/")
-# async def classify_ipc(file: UploadFile = File(...)):
-#     # Log the received file's details for debugging
-#     print(f"Received file: {file.filename}")
-#     print(f"Content type: {file.content_type}")
-
-#     # Validate the file type
-#     if file.content_type != "application/pdf":
-#         raise HTTPException(status_code=400, detail="Invalid file type. Please upload a PDF file.")
-    
-#     # Create a folder in the current directory to save the uploaded file if it doesn't exist
-#     upload_dir = "./uploads"
-#     os.makedirs(upload_dir, exist_ok=True)
-
-#     # Save the uploaded file temporarily in the current directory
-#     temp_file_path = os.path.join(upload_dir, file.filename)
-#     try:
-#         with open(temp_file_path, "wb") as temp_file:
-#             temp_file.write(await file.read())
-#         print(f"File saved at: {temp_file_path}")
-#     except Exception as e:
-#         print(f"Error saving file: {str(e)}")
-#         raise HTTPException(status_code=500, detail="Error saving the PDF file.")
-    
-#     # Extract text from the PDF
-#     try:
-#         pdf_text = extract_text_from_pdf(temp_file_path)
-#         print(f"Extracted text from PDF: {pdf_text[:200]}")  # Print first 200 characters for debug
-#     except Exception as e:
-#         print(f"Error extracting text from PDF: {str(e)}")
-#         raise HTTPException(status_code=500, detail="Error extracting text from PDF file.")
-
-#     # Classify IPC sections and generate reasons
-#     try:
-#         ipc_sections, reasons = ipc_classifier_and_reasons(pdf_text)
-#     except Exception as e:
-#         print(f"Error classifying IPC sections or generating reasons: {str(e)}")
-#         raise HTTPException(status_code=500, detail="Error classifying IPC sections or generating reasons.")
-
-#     return {"ipc_sections": ipc_sections, "reasons": reasons}
-
-# # FastAPI endpoint for researching similar legal cases
-# @app.post("/research_cases/")
-# async def research_cases(file: UploadFile = File(...)):
-#     # Log the received file's details for debugging
-#     print(f"Received file: {file.filename}")
-#     print(f"Content type: {file.content_type}")
-
-#     # Validate the file type
-#     if file.content_type != "application/pdf":
-#         raise HTTPException(status_code=400, detail="Invalid file type. Please upload a PDF file.")
-    
-#     # Create a folder in the current directory to save the uploaded file if it doesn't exist
-#     upload_dir = "./uploads"
-#     os.makedirs(upload_dir, exist_ok=True)
-
-#     # Save the uploaded file temporarily in the current directory
-#     temp_file_path = os.path.join(upload_dir, file.filename)
-#     try:
-#         with open(temp_file_path, "wb") as temp_file:
-#             temp_file.write(await file.read())
-#         print(f"File saved at: {temp_file_path}")
-#     except Exception as e:
-#         print(f"Error saving file: {str(e)}")
-#         raise HTTPException(status_code=500, detail="Error saving the PDF file.")
-    
-#     # Extract text from the PDF
-#     try:
-#         pdf_text = extract_text_from_pdf(temp_file_path)
-#         print(f"Extracted text from PDF: {pdf_text[:200]}")  # Print first 200 characters for debug
-#     except Exception as e:
-#         print(f"Error extracting text from PDF: {str(e)}")
-#         raise HTTPException(status_code=500, detail="Error extracting text from PDF file.")
-
-#     # Research similar legal cases
-#     try:
-#         similar_cases = legal_case_researcher(pdf_text)
-#     except Exception as e:
-#         print(f"Error researching similar cases: {str(e)}")
-#         raise HTTPException(status_code=500, detail="Error researching similar cases.")
-
-#     return {"similar_cases": similar_cases}
-
-# # FastAPI endpoint for summarizing a document
-# @app.post("/summarize_document/")
-# async def summarize_document(file: UploadFile = File(...)):
-#     # Log the received file's details for debugging
-#     print(f"Received file: {file.filename}")
-#     print(f"Content type: {file.content_type}")
-
-#     # Validate the file type
-#     if file.content_type != "application/pdf":
-#         raise HTTPException(status_code=400, detail="Invalid file type. Please upload a PDF file.")
-    
-#     # Create a folder in the current directory to save the uploaded file if it doesn't exist
-#     upload_dir = "./uploads"
-#     os.makedirs(upload_dir, exist_ok=True)
-
-#     # Save the uploaded file temporarily in the current directory
-#     temp_file_path = os.path.join(upload_dir, file.filename)
-#     try:
-#         with open(temp_file_path, "wb") as temp_file:
-#             temp_file.write(await file.read())
-#         print(f"File saved at: {temp_file_path}")
-#     except Exception as e:
-#         print(f"Error saving file: {str(e)}")
-#         raise HTTPException(status_code=500, detail="Error saving the PDF file.")
-    
-#     # Extract text from the PDF
-#     try:
-#         pdf_text = extract_text_from_pdf(temp_file_path)
-#         print(f"Extracted text from PDF: {pdf_text[:200]}")  # Print first 200 characters for debug
-#     except Exception as e:
-#         print(f"Error extracting text from PDF: {str(e)}")
-#         raise HTTPException(status_code=500, detail="Error extracting text from PDF file.")
-
-#     # Summarize the extracted text
-#     try:
-#         summary = text_summarizer(temp_file_path)
-#     except Exception as e:
-#         print(f"Error summarizing document: {str(e)}")
-#         raise HTTPException(status_code=500, detail="Error summarizing document.")
-
-#     return {"summary": summary}
-
-#==================================================================================================
-
-# import os
-# from fastapi import FastAPI, UploadFile, File, HTTPException, Form
-# from fastapi.middleware.cors import CORSMiddleware
-# from civil_law import extract_text_from_pdf, headnote_generator, ipc_classifier_and_reasons, legal_case_researcher, text_summarizer, continue_conversation
-
-# app = FastAPI()
-
-# # In-memory dictionary to store session-based context (could use a database in production)
-# conversations = {}
-
-# # CORS configuration
-# app.add_middleware(
-#     CORSMiddleware,
-#     allow_origins=["*"],
-#     allow_credentials=True,
-#     allow_methods=["*"],
-#     allow_headers=["*"],
-# )
-
-# # Endpoint for generating a headnote
-# @app.post("/generate_headnote/")
-# async def generate_headnote(file: UploadFile = File(...), session_id: str = Form(...)):
-#     if file.content_type != "application/pdf":
-#         raise HTTPException(status_code=400, detail="Invalid file type. Please upload a PDF file.")
-    
-#     upload_dir = "./uploads"
-#     os.makedirs(upload_dir, exist_ok=True)
-    
-#     temp_file_path = os.path.join(upload_dir, file.filename)
-#     try:
-#         with open(temp_file_path, "wb") as temp_file:
-#             temp_file.write(await file.read())
-#     except Exception as e:
-#         raise HTTPException(status_code=500, detail="Error saving the PDF file.")
-    
-#     try:
-#         pdf_text = extract_text_from_pdf(temp_file_path)
-#         headnote = headnote_generator(pdf_text)
-#         conversations[session_id] = {"response": headnote}
-#     except Exception as e:
-#         raise HTTPException(status_code=500, detail="Error generating headnote.")
-    
-#     return {"headnote": headnote, "session_id": session_id}
-
-# # Endpoint for classifying IPC sections
-# @app.post("/classify_ipc/")
-# async def classify_ipc(file: UploadFile = File(...), session_id: str = Form(...)):
-#     if file.content_type != "application/pdf":
-#         raise HTTPException(status_code=400, detail="Invalid file type. Please upload a PDF file.")
-    
-#     upload_dir = "./uploads"
-#     os.makedirs(upload_dir, exist_ok=True)
-    
-#     temp_file_path = os.path.join(upload_dir, file.filename)
-#     try:
-#         with open(temp_file_path, "wb") as temp_file:
-#             temp_file.write(await file.read())
-#     except Exception as e:
-#         raise HTTPException(status_code=500, detail="Error saving the PDF file.")
-    
-#     try:
-#         pdf_text = extract_text_from_pdf(temp_file_path)
-#         ipc_sections, reasons = ipc_classifier_and_reasons(pdf_text)
-#         conversations[session_id] = {"response": ipc_sections + "\n" + reasons}
-#     except Exception as e:
-#         raise HTTPException(status_code=500, detail="Error classifying IPC sections.")
-    
-#     return {"ipc_sections": ipc_sections, "reasons": reasons, "session_id": session_id}
-
-# # Endpoint for researching similar legal cases
-# @app.post("/research_cases/")
-# async def research_cases(file: UploadFile = File(...), session_id: str = Form(...)):
-#     if file.content_type != "application/pdf":
-#         raise HTTPException(status_code=400, detail="Invalid file type. Please upload a PDF file.")
-    
-#     upload_dir = "./uploads"
-#     os.makedirs(upload_dir, exist_ok=True)
-    
-#     temp_file_path = os.path.join(upload_dir, file.filename)
-#     try:
-#         with open(temp_file_path, "wb") as temp_file:
-#             temp_file.write(await file.read())
-#     except Exception as e:
-#         raise HTTPException(status_code=500, detail="Error saving the PDF file.")
-    
-#     try:
-#         pdf_text = extract_text_from_pdf(temp_file_path)
-#         similar_cases = legal_case_researcher(pdf_text)
-#         conversations[session_id] = {"response": similar_cases}
-#     except Exception as e:
-#         raise HTTPException(status_code=500, detail="Error researching legal cases.")
-    
-#     return {"similar_cases": similar_cases, "session_id": session_id}
-
-# # Endpoint for summarizing a document
-# @app.post("/summarize_document/")
-# async def summarize_document(file: UploadFile = File(...), session_id: str = Form(...)):
-#     if file.content_type != "application/pdf":
-#         raise HTTPException(status_code=400, detail="Invalid file type. Please upload a PDF file.")
-    
-#     upload_dir = "./uploads"
-#     os.makedirs(upload_dir, exist_ok=True)
-    
-#     temp_file_path = os.path.join(upload_dir, file.filename)
-#     try:
-#         with open(temp_file_path, "wb") as temp_file:
-#             temp_file.write(await file.read())
-#     except Exception as e:
-#         raise HTTPException(status_code=500, detail="Error saving the PDF file.")
-    
-#     try:
-#         summary = text_summarizer(temp_file_path)
-#         conversations[session_id] = {"response": summary}
-#     except Exception as e:
-#         raise HTTPException(status_code=500, detail="Error summarizing document.")
-    
-#     return {"summary": summary, "session_id": session_id}
-
-# # Endpoint for continuing the conversation
-# @app.post("/continue_conversation/")
-# async def continue_conversation_api(user_input: str = Form(...), session_id: str = Form(...)):
-#     print(f"Current sessions: {conversations}")  # Log current sessions
-    
-#     if session_id not in conversations:
-#         raise HTTPException(status_code=400, detail="Session not found.")
-    
-#     previous_response = conversations[session_id]["response"]
-    
-#     try:
-#         follow_up_response = await continue_conversation(previous_response, user_input)
-#         conversations[session_id]["response"] = follow_up_response
-#     except Exception as e:
-#         print(f"Error continuing conversation: {str(e)}")
-#         raise HTTPException(status_code=500, detail=f"Error continuing conversation: {str(e)}")
-    
-#     return {"response": follow_up_response, "session_id": session_id}
-
-#=====================================================================================================
-
-# import os
-# from fastapi import FastAPI, UploadFile, File, HTTPException, Form
-# from fastapi.middleware.cors import CORSMiddleware
-# from civil_law import (extract_text_from_pdf, headnote_generator, ipc_classifier_and_reasons, 
-#                        legal_case_researcher, text_summarizer, continue_conversation)
-# from mongodb_handler import MongoDBHandler  # Import the MongoDB handler
-
-# app = FastAPI()
-
-# # MongoDB handler instance for session storage
-# db_handler = MongoDBHandler(uri="mongodb://localhost:27017", db_name="chat-session", collection_name="session_id")
-
-# # CORS configuration
-# app.add_middleware(
-#     CORSMiddleware,mongodb://iicladmin:iiclindia%40123@18.212.60.183:27017/?authSource=admin
-#     allow_origins=["*"],
-#     allow_credentials=True,
-#     allow_methods=["*"],
-#     allow_headers=["*"],
-# )
-
-# # Endpoint for generating a headnote
-# @app.post("/generate_headnote/")
-# async def generate_headnote(file: UploadFile = File(...), session_id: str = Form(...)):
-#     if file.content_type != "application/pdf":
-#         raise HTTPException(status_code=400, detail="Invalid file type. Please upload a PDF file.")
-    
-#     upload_dir = "./uploads"
-#     os.makedirs(upload_dir, exist_ok=True)
-    
-#     temp_file_path = os.path.join(upload_dir, file.filename)
-#     try:
-#         with open(temp_file_path, "wb") as temp_file:
-#             temp_file.write(await file.read())
-#         pdf_text = extract_text_from_pdf(temp_file_path)
-#         headnote = headnote_generator(pdf_text)
-#         db_handler.store_session(session_id, {"response": headnote})  # Store session in MongoDB
-#     except Exception as e:
-#         raise HTTPException(status_code=500, detail=f"Error during operation: {str(e)}")
-    
-#     return {"headnote": headnote, "session_id": session_id}
-
-# # Endpoint for classifying IPC sections
-# @app.post("/classify_ipc/")
-# async def classify_ipc(file: UploadFile = File(...), session_id: str = Form(...)):
-#     if file.content_type != "application/pdf":
-#         raise HTTPException(status_code=400, detail="Invalid file type. Please upload a PDF file.")
-    
-#     upload_dir = "./uploads"
-#     os.makedirs(upload_dir, exist_ok=True)
-    
-#     temp_file_path = os.path.join(upload_dir, file.filename)
-#     try:
-#         with open(temp_file_path, "wb") as temp_file:
-#             temp_file.write(await file.read())
-#         pdf_text = extract_text_from_pdf(temp_file_path)
-#         ipc_sections, reasons = ipc_classifier_and_reasons(pdf_text)
-#         db_handler.store_session(session_id, {"response": ipc_sections + "\n" + reasons})  # Store session in MongoDB
-#     except Exception as e:
-#         raise HTTPException(status_code=500, detail=f"Error during operation: {str(e)}")
-    
-#     return {"ipc_sections": ipc_sections, "reasons": reasons, "session_id": session_id}
-
-# # Endpoint for researching similar legal cases
-# @app.post("/research_cases/")
-# async def research_cases(file: UploadFile = File(...), session_id: str = Form(...)):
-#     if file.content_type != "application/pdf":
-#         raise HTTPException(status_code=400, detail="Invalid file type. Please upload a PDF file.")
-    
-#     upload_dir = "./uploads"
-#     os.makedirs(upload_dir, exist_ok=True)
-    
-#     temp_file_path = os.path.join(upload_dir, file.filename)
-#     try:
-#         with open(temp_file_path, "wb") as temp_file:
-#             temp_file.write(await file.read())
-#         pdf_text = extract_text_from_pdf(temp_file_path)
-#         similar_cases = legal_case_researcher(pdf_text)
-#         db_handler.store_session(session_id, {"response": similar_cases})  # Store session in MongoDB
-#     except Exception as e:
-#         raise HTTPException(status_code=500, detail=f"Error during operation: {str(e)}")
-    
-#     return {"similar_cases": similar_cases, "session_id": session_id}
-
-# # Endpoint for summarizing a document
-# @app.post("/summarize_document/")
-# async def summarize_document(file: UploadFile = File(...), session_id: str = Form(...)):
-#     if file.content_type != "application/pdf":
-#         raise HTTPException(status_code=400, detail="Invalid file type. Please upload a PDF file.")
-    
-#     upload_dir = "./uploads"
-#     os.makedirs(upload_dir, exist_ok=True)
-    
-#     temp_file_path = os.path.join(upload_dir, file.filename)
-#     try:
-#         with open(temp_file_path, "wb") as temp_file:
-#             temp_file.write(await file.read())
-#         summary = text_summarizer(temp_file_path)
-#         db_handler.store_session(session_id, {"response": summary})  # Store session in MongoDB
-#     except Exception as e:
-#         raise HTTPException(status_code=500, detail=f"Error during operation: {str(e)}")
-    
-#     return {"summary": summary, "session_id": session_id}
-
-# # Endpoint for continuing the conversation
-# @app.post("/continue_conversation/")
-# async def continue_conversation_api(user_input: str = Form(...), session_id: str = Form(...)):
-#     try:
-#         # Retrieve session from MongoDB
-#         previous_session = db_handler.retrieve_session(session_id)
-        
-#         # Log the session retrieval process
-#         print(f"Retrieved session for {session_id}: {previous_session}")
-        
-#         if not previous_session:
-#             raise HTTPException(status_code=400, detail="Session not found.")
-        
-#         previous_response = previous_session["session_data"]["response"]  # Use 'session_data' object
-        
-#         # Log the previous response
-#         print(f"Previous response: {previous_response}")
-        
-#         # Continue the conversation
-#         follow_up_response = await continue_conversation(previous_response, user_input)
-        
-#         # Log the follow-up response
-#         print(f"Follow-up response: {follow_up_response}")
-        
-#         # Store the updated response back in MongoDB
-#         db_handler.store_session(session_id, {"response": follow_up_response})
-    
-#     except Exception as e:
-#         # Log the error for debugging
-#         print(f"Error in continuing conversation: {str(e)}")
-#         raise HTTPException(status_code=500, detail=f"Error continuing conversation: {str(e)}")
-    
-#     return {"response": follow_up_response, "session_id": session_id}
-
-#====================================================================================================
-
-# from fastapi import FastAPI, File, UploadFile, HTTPException
-# from fastapi.responses import JSONResponse
-# from pydantic import BaseModel
-# import os
-# from dotenv import load_dotenv
-# import io
-# from uuid import uuid4
-# from pdfminer.high_level import extract_text as extract_pdf_text
-# import docx
-# from mongodb_handler import MongoDBHandler
-# from openai import OpenAI
-# from fastapi.middleware.cors import CORSMiddleware 
-
-# # Load environment variables
-# load_dotenv()
-
-# # FastAPI app initialization
-# app = FastAPI()
-
-# # Add CORS middleware
-# app.add_middleware(
-#     CORSMiddleware,
-#     allow_origins=["*"],  # Allows all origins
-#     allow_credentials=True,
-#     allow_methods=["*"],
-#     allow_headers=["*"],
-# )
-
-# # MongoDB handler instance
-# db_handler = MongoDBHandler(uri="mongodb://localhost:27017", db_name="chat-session")
-
-# # Initialize OpenAI client
-# openai_api_key = os.getenv("OPENAI_API_KEY")
-# print(f"OpenAI API Key Loaded: {bool(openai_api_key)}")  # Debugging API Key Load
-# client = OpenAI(api_key=openai_api_key)
-
-# # Helper function to generate session ID
-# def generate_session_id():
-#     session_id = str(uuid4())
-#     print(f"Generated Session ID: {session_id}")  # Debugging Session ID Generation
-#     return session_id
-
-# # Helper functions for file extraction (from your code)
-# def extract_text_from_txt(file_path):
-#     with open(file_path, "r", encoding="utf-8") as file:
-#         return file.read()
-
-# def extract_text_from_docx(file_path):
-#     doc = docx.Document(file_path)
-#     return "\n".join([para.text for para in doc.paragraphs])
-
-# def extract_text_from_pdf(pdf_input):
-#     print(f"Extracting text from PDF...")  # Debugging PDF Extraction
-#     if isinstance(pdf_input, io.BytesIO):
-#         pdf_input.seek(0)
-#     return extract_pdf_text(pdf_input)
-
-# def extract_text_from_file(file_path: str):
-#     extension = file_path.split(".")[-1].lower()
-#     print(f"File extension detected: {extension}")  # Debugging File Extension
-#     if extension == "pdf":
-#         return extract_text_from_pdf(file_path)
-#     elif extension == "txt":
-#         return extract_text_from_txt(file_path)
-#     elif extension == "docx":
-#         return extract_text_from_docx(file_path)
-#     else:
-#         raise ValueError(f"Unsupported file type: {extension}")
-
-# # BaseModel for input parameters
-# class TextRequest(BaseModel):
-#     text: str
-
-# @app.post("/headnote")
-# async def generate_headnote(file: UploadFile = File(...)):
-#     session_id = generate_session_id()
-    
-#     try:
-#         # Extract text from the uploaded file
-#         print(f"File uploaded: {file.filename}")  # Debugging File Upload
-#         if file.filename.endswith(".pdf"):
-#             file_content = await file.read()
-#             pdf_text = extract_text_from_pdf(io.BytesIO(file_content))
-#             print(f"Extracted Text: {pdf_text[:100]}...")  # Debugging Extracted Text Preview
-#         else:
-#             raise HTTPException(status_code=400, detail="Unsupported file type.")
-        
-#         # Truncate text if necessary
-#         max_input_tokens = 16385
-#         pdf_text = pdf_text[:max_input_tokens]
-#         print(f"Text truncated to {max_input_tokens} tokens.")  # Debugging Text Truncation
-        
-#         # Call OpenAI for headnote generation
-#         print("Calling OpenAI API for headnote generation...")  # Debugging API Call
-#         response = client.chat.completions.create(
-#             model="gpt-3.5-turbo-1106",
-#             messages=[
-#                 {"role": "system", "content": """I would like you to be an experienced legal professional to write headnote for the legalcase. I will give you a basic information on legal case and you will have to write the legal headnote as per Indian Penal Code (IPC) and do remeber that You just need to generate the headnote for the given case details with possible sections related to that case. 
-                 
-# #              Example :A.P. Municipalities Act, 1965 - Sections 228 and 378 - Hyderabad Municipal Corporations Act, 1955, Sections 451, 461 and 485 - Suits filed questioning the notice issued by Municipalities or Corporations complaining of violation of Building Rules - Civil Courts should act with circumspection in entertaining the suits - No injunction should ordinarily be issued against the Municipality or the Corporation - The plaintiff should not be allowed to commence or complete the constructions alleged to be made in contravention of the Building Regulations."""},
-#                 {"role": "user", "content": pdf_text},
-#             ],
-#             temperature=0.7
-#         )
-#         headnote = response.choices[0].message.content.strip()
-#         print(f"Received headnote from OpenAI: {headnote}")  # Debugging OpenAI Response
-        
-#         # Store session data in MongoDB
-#         db_handler.set_collection("headnote-generation")
-#         db_handler.store_session(session_id, {"response": headnote})
-#         print(f"Stored headnote in MongoDB with session ID: {session_id}")  # Debugging MongoDB Storage
-        
-#         return {"session_id": session_id, "headnote": headnote}
-    
-#     except Exception as e:
-#         print(f"Error in headnote generation: {str(e)}")  # Debugging Error
-#         raise HTTPException(status_code=500, detail=f"Error generating headnote: {str(e)}")
-
-# @app.post("/ipc-classifier")
-# async def classify_ipc(file: UploadFile = File(...)):
-#     session_id = generate_session_id()
-    
-#     try:
-#         # Extract text from the uploaded file
-#         print(f"File uploaded: {file.filename}")  # Debugging File Upload
-#         if file.filename.endswith(".pdf"):
-#             file_content = await file.read()
-#             pdf_text = extract_text_from_pdf(io.BytesIO(file_content))
-#             print(f"Extracted Text: {pdf_text[:100]}...")  # Debugging Extracted Text Preview
-#         else:
-#             raise HTTPException(status_code=400, detail="Unsupported file type.")
-        
-#         # Truncate text if necessary
-#         max_input_tokens = 16385
-#         pdf_text = pdf_text[:max_input_tokens]
-#         print(f"Text truncated to {max_input_tokens} tokens.")  # Debugging Text Truncation
-        
-#         # Call OpenAI for IPC classification
-#         print("Calling OpenAI API for IPC classification...")  # Debugging API Call
-#         response = client.chat.completions.create(
-#             model="gpt-3.5-turbo",
-#             messages=[
-#                 {"role": "system", "content": "I would like you to be an experienced legal professional who gives the information about the IPC sections related to a Indian Legal Case. I will give you the details of legal case and you just give me the list of IPC sections which will be related to that case. Do remember that you just have to give only the section numbers related to that given case do not give any more or detailed information. Please note that there have been recent changes in the IPC sections related to the given case. The previous IPC sections are as follows:\n\n1. Previous IPC Section: IPC Section 420 - 'Cheating'\n New IPC Section: IPC Section 316 - 'Cheating'\n\n2. Previous IPC Section: IPC Section 124A - 'Sedition'\n New IPC Section: IPC Section 150 - 'Sedition'\n\n3. Previous IPC Section: IPC Section 302 - 'Murder'\n New IPC Section: IPC Section 302 - 'Snatching'\n\n4. Previous IPC Section: IPC Section 307 - 'Attempt to murder'\n New IPC Section: IPC Section 307 - 'Robbery'\n\n5. Previous IPC Sections: IPC Sections 375 and 376 - 'Rape'\n New IPC Section: IPC Section 63 - 'Rape'\n\n6. Previous IPC Section: IPC Section 120B - 'Criminal conspiracy'\n New IPC Section: IPC Section 120 - 'Voluntarily causing hurt or grievous hurt on provocation'\n\n7. Previous IPC Section: IPC Section 505 - 'Statements creating'\n New IPC Section: IPC Section 194 - 'Promoting enmity between different groups on the ground of religion, race, place of birth, residence, language, etc., and doing acts prejudicial to the maintenance of harmony' or 'Promoting enmity'\n\n8. Previous IPC Section: IPC Section 499 - 'Defamation'\n New IPC Section: IPC Section 354 - 'Defamation' and if you get these sections in the given legal case please respond as per the new IPC's whenever you Identify these IPC's in the given Legal Case"},
-#                 {"role": "user", "content": pdf_text},
-#             ],
-#             temperature=0.7
-#         )
-#         ipc_sections = response.choices[0].message.content.strip()
-#         print(f"Received IPC sections from OpenAI: {ipc_sections}")  # Debugging OpenAI Response
-        
-#         # Store session data in MongoDB
-#         db_handler.set_collection("ipc-classifier")
-#         db_handler.store_session(session_id, {"sections": ipc_sections})
-#         print(f"Stored IPC sections in MongoDB with session ID: {session_id}")  # Debugging MongoDB Storage
-        
-#         return {"session_id": session_id, "ipc_sections": ipc_sections}
-    
-#     except Exception as e:
-#         print(f"Error in IPC classification: {str(e)}")  # Debugging Error
-#         raise HTTPException(status_code=500, detail=f"Error classifying IPC: {str(e)}")
-
-# @app.post("/legal-research")
-# async def legal_case_research(file: UploadFile = File(...)):
-#     session_id = generate_session_id()
-    
-#     try:
-#         # Extract text from the uploaded file
-#         print(f"File uploaded: {file.filename}")  # Debugging File Upload
-#         if file.filename.endswith(".pdf"):
-#             file_content = await file.read()
-#             pdf_text = extract_text_from_pdf(io.BytesIO(file_content))
-#             print(f"Extracted Text: {pdf_text[:100]}...")  # Debugging Extracted Text Preview
-#         else:
-#             raise HTTPException(status_code=400, detail="Unsupported file type.")
-        
-#         # Truncate text if necessary
-#         max_input_tokens = 16385
-#         pdf_text = pdf_text[:max_input_tokens]
-#         print(f"Text truncated to {max_input_tokens} tokens.")  # Debugging Text Truncation
-        
-#         # Call OpenAI for legal case research
-#         print("Calling OpenAI API for legal case research...")  # Debugging API Call
-#         response = client.chat.completions.create(
-#             model="gpt-3.5-turbo-1106",
-#             messages=[
-#                 {"role": "system", "content": "Provide 5 Supreme Court cases related to the case."},
-#                 {"role": "user", "content": pdf_text},
-#             ],
-#             temperature=0.7
-#         )
-#         research_result = response.choices[0].message.content.strip()
-#         print(f"Received legal research result from OpenAI: {research_result}")  # Debugging OpenAI Response
-        
-#         # Store session data in MongoDB
-#         db_handler.set_collection("legal-case-research")
-#         db_handler.store_session(session_id, {"response": research_result})
-#         print(f"Stored legal research result in MongoDB with session ID: {session_id}")  # Debugging MongoDB Storage
-        
-#         return {"session_id": session_id, "research_result": research_result}
-    
-#     except Exception as e:
-#         print(f"Error in legal research: {str(e)}")  # Debugging Error
-#         raise HTTPException(status_code=500, detail=f"Error conducting legal case research: {str(e)}")
-
-# @app.post("/text-summarizer")
-# async def summarize_text(file: UploadFile = File(...)):
-#     session_id = generate_session_id()
-    
-#     try:
-#         # Extract text from the uploaded file
-#         print(f"File uploaded: {file.filename}")  # Debugging File Upload
-#         if file.filename.endswith(".pdf"):
-#             file_content = await file.read()
-#             extracted_text = extract_text_from_pdf(io.BytesIO(file_content))
-#             print(f"Extracted Text: {extracted_text[:100]}...")  # Debugging Extracted Text Preview
-#         else:
-#             raise HTTPException(status_code=400, detail="Unsupported file type.")
-        
-#         # Truncate text if necessary
-#         max_input_tokens = 16385
-#         extracted_text = extracted_text[:max_input_tokens]
-#         print(f"Text truncated to {max_input_tokens} tokens.")  # Debugging Text Truncation
-        
-#         # Call OpenAI for text summarization
-#         print("Calling OpenAI API for text summarization...")  # Debugging API Call
-#         response = client.chat.completions.create(
-#             model="gpt-3.5-turbo",
-#             messages=[
-#                 {"role": "system", "content": "Summarize the document content."},
-#                 {"role": "user", "content": extracted_text},
-#             ],
-#             temperature=0.7
-#         )
-#         summary = response.choices[0].message.content.strip()
-#         print(f"Received summary from OpenAI: {summary}")  # Debugging OpenAI Response
-        
-#         # Store session data in MongoDB
-#         db_handler.set_collection("text-summarizer")
-#         db_handler.store_session(session_id, {"response": summary})
-#         print(f"Stored summary in MongoDB with session ID: {session_id}")  # Debugging MongoDB Storage
-        
-#         return {"session_id": session_id, "summary": summary}
-    
-#     except Exception as e:
-#         print(f"Error in summarizing text: {str(e)}")  # Debugging Error
-#         raise HTTPException(status_code=500, detail=f"Error summarizing text: {str(e)}")
-
-# from pydantic import BaseModel
-
-# # Define a Pydantic model for the input
-# class ConversationInput(BaseModel):
-#     session_id: str
-#     user_input: str
-
-# @app.post("/continue-conversation")
-# async def continue_chat(conversation: ConversationInput):
-#     try:
-#         # Log received input for debugging
-#         print(f"Received input: session_id={conversation.session_id}, user_input={conversation.user_input}")
-        
-#         # Retrieve previous session data
-#         previous_session = db_handler.retrieve_session(conversation.session_id)
-
-#         if previous_session is None:
-#             raise HTTPException(status_code=404, detail=f"Session {conversation.session_id} not found.")
-        
-#         if "response" not in previous_session:
-#             raise HTTPException(status_code=404, detail=f"No previous response found in session {conversation.session_id}.")
-        
-#         previous_response = previous_session["response"]
-#         print(f"Previous response: {previous_response}")  # Debugging Previous Response
-        
-#         if previous_response == conversation.user_input:
-#             print("Same response as previous session. Skipping API call.")  # Debugging Skipped Call
-#             return {"session_id": conversation.session_id, "response": previous_response}
-        
-#         # Call OpenAI for conversation continuation
-#         print("Calling OpenAI API for conversation continuation...")  # Debugging API Call
-#         response = client.chat.completions.create(
-#             model="gpt-3.5-turbo",
-#             messages=[
-#                 {"role": "system", "content": "Continue conversation based on previous response."},
-#                 {"role": "user", "content": previous_response},
-#                 {"role": "user", "content": conversation.user_input}
-#             ],
-#             temperature=0.7
-#         )
-#         follow_up_response = response.choices[0].message.content.strip()
-#         print(f"Received follow-up response: {follow_up_response}")  # Debugging OpenAI Response
-        
-#         # Store session data in MongoDB
-#         db_handler.set_collection("conversation-continuation")
-#         db_handler.store_session(conversation.session_id, {"response": follow_up_response})
-#         print(f"Stored follow-up response in MongoDB with session ID: {conversation.session_id}")  # Debugging MongoDB Storage
-        
-#         return {"session_id": conversation.session_id, "response": follow_up_response}
-    
-#     except Exception as e:
-#         print(f"Error in continuing conversation: {str(e)}")  # Debugging Error
-#         raise HTTPException(status_code=500, detail=f"Error continuing conversation: {str(e)}")
-
-#=======================================================================================================
-# from fastapi import FastAPI, File, UploadFile, Form
-# from fastapi.responses import JSONResponse
-# from pdfminer.high_level import extract_text as extract_pdf_text
-# from openai import OpenAI
-# import os
-# from dotenv import load_dotenv
-# import io
-# import docx
-# import uuid
-# from mongodb_handler import MongoDBHandler
-
-# # Load environment variables from .env file
-# load_dotenv()
-
-# # Getting the OpenAI API key from the environment variables
-# key = os.environ.get("OPENAI_API_KEY")
-# client = OpenAI(api_key=key)
-
-# # MongoDB handler instance without default collection
-# db_handler = MongoDBHandler(uri="mongodb://localhost:27017", db_name="chat-session")
-
-# # Initialize the FastAPI app
-# app = FastAPI()
-
-# # Function to automatically generate session ID
-# def generate_session_id():
-#     session_id = str(uuid.uuid4())
-#     return session_id
-
-# # Function to extract text from .txt file
-# def extract_text_from_txt(file):
-#     return file.read().decode("utf-8")
-
-# # Function to extract text from .docx file
-# def extract_text_from_docx(file):
-#     doc = docx.Document(io.BytesIO(file))
-#     return "\n".join([para.text for para in doc.paragraphs])
-
-# # Function to extract text from a PDF file-like object
-# def extract_text_from_pdf(file):
-#     return extract_pdf_text(file)
-
-# # Generalized function to extract text from any file type (.pdf, .docx, .txt)
-# def extract_text_from_file(file: UploadFile):
-#     extension = file.filename.split(".")[-1].lower()
-#     if extension == "pdf":
-#         return extract_text_from_pdf(file.file)
-#     elif extension == "txt":
-#         return extract_text_from_txt(file.file)
-#     elif extension == "docx":
-#         return extract_text_from_docx(file.file.read())
-#     else:
-#         raise ValueError(f"Unsupported file type: {extension}")
-
-# # Function to continue the conversation based on previous session
-# def continue_conversation(session_id, user_input):
-#     try:
-#         previous_session = db_handler.retrieve_session(session_id)
-#         if not previous_session or "response" not in previous_session:
-#             return None
-        
-#         previous_response = previous_session["response"]
-#         if previous_response == user_input:
-#             return previous_response
-        
-#         response = client.chat.completions.create(
-#             model="gpt-3.5-turbo",
-#             messages=[
-#                 {"role": "system", "content": "Continue helping the user based on the previous response."},
-#                 {"role": "user", "content": previous_response},
-#                 {"role": "user", "content": user_input}
-#             ],
-#             temperature=0.7,
-#             n=1,
-#             stop=None,
-#             timeout=30,
-#         )
-#         follow_up_response = response.choices[0].message.content
-        
-#         return follow_up_response
-    
-#     except Exception as e:
-#         return None
-
-# @app.post("/headnote-generator/")
-# async def headnote_generator(file: UploadFile, session_id: str = Form(None)):
-#     try:
-#         pdf_text = extract_text_from_file(file)
-#         new_session_id = session_id if session_id else generate_session_id()
-        
-#         # Check if it's a continuation of a conversation
-#         if session_id:
-#             continued_response = continue_conversation(session_id, pdf_text)
-#             if continued_response:
-#                 return {"session_id": session_id, "headnote": continued_response}
-        
-#         max_input_tokens = 16385
-#         pdf_text = pdf_text[:max_input_tokens]
-        
-#         response = client.chat.completions.create(
-#             model="gpt-3.5-turbo-1106",
-#             messages=[
-#                 {"role": "system", "content": "I would like you to be an experienced legal professional to write a headnote for the legal case."},
-#                 {"role": "user", "content": pdf_text},
-#             ],
-#             temperature=0.7,
-#             n=1,
-#             stop=None,
-#             timeout=30,
-#         )
-#         answer = response.choices[0].message.content
-        
-#         db_handler.set_collection("headnote-generation")
-#         db_handler.store_session(new_session_id, {"response": answer})
-#         return {"session_id": new_session_id, "headnote": answer}
-    
-#     except Exception as e:
-#         return JSONResponse(status_code=500, content={"message": str(e)})
-
-# @app.post("/ipc-classifier/")
-# async def ipc_classifier_and_reasons(file: UploadFile, session_id: str = Form(None)):
-#     try:
-#         pdf_text = extract_text_from_file(file)
-#         new_session_id = session_id if session_id else generate_session_id()
-        
-#         # Check if it's a continuation of a conversation
-#         if session_id:
-#             continued_response = continue_conversation(session_id, pdf_text)
-#             if continued_response:
-#                 return {"session_id": session_id, "ipc_sections_and_reasons": continued_response}
-        
-#         max_input_tokens = 16385
-#         pdf_text_for_classifier = pdf_text[:max_input_tokens]
-        
-#         response = client.chat.completions.create(
-#             model="gpt-3.5-turbo",
-#             messages=[
-#                 {"role": "system", "content": "Provide the IPC sections related to an Indian Legal Case."},
-#                 {"role": "user", "content": pdf_text_for_classifier},
-#             ],
-#             temperature=0.7,
-#             n=1,
-#             stop=None,
-#             timeout=30,
-#         )
-#         ipc_sections = response.choices[0].message.content.strip()
-        
-#         pdf_text_for_reasons = (pdf_text + "\n" + ipc_sections)[:max_input_tokens]
-        
-#         response = client.chat.completions.create(
-#             model="gpt-3.5-turbo",
-#             messages=[
-#                 {"role": "system", "content": "Provide reasons for why the legal case is related to specific IPC sections."},
-#                 {"role": "user", "content": pdf_text_for_reasons},
-#             ],
-#             temperature=0.7,
-#             n=1,
-#             stop=None,
-#             timeout=30,
-#         )
-#         reasons = response.choices[0].message.content.strip()
-        
-#         db_handler.set_collection("ipc-classifier")
-#         db_handler.store_session(new_session_id, {"sections": ipc_sections, "reasons": reasons})
-        
-#         return {"session_id": new_session_id, "ipc_sections": ipc_sections, "reasons": reasons}
-    
-#     except Exception as e:
-#         return JSONResponse(status_code=500, content={"message": str(e)})
-
-# @app.post("/legal-case-research/")
-# async def legal_case_research(file: UploadFile, session_id: str = Form(None)):
-#     try:
-#         pdf_text = extract_text_from_file(file)
-#         new_session_id = session_id if session_id else generate_session_id()
-        
-#         # Check if it's a continuation of a conversation
-#         if session_id:
-#             continued_response = continue_conversation(session_id, pdf_text)
-#             if continued_response:
-#                 return {"session_id": session_id, "research_results": continued_response}
-        
-#         max_input_tokens = 16385
-#         pdf_text = pdf_text[:max_input_tokens]
-        
-#         response = client.chat.completions.create(
-#             model="gpt-3.5-turbo-1106",
-#             messages=[
-#                 {"role": "system", "content": "Provide 5 previous Supreme Court cases related to the case."},
-#                 {"role": "user", "content": pdf_text},
-#             ],
-#             temperature=0.7,
-#             n=1,
-#             stop=None,
-#             timeout=30,
-#         )
-#         answer = response.choices[0].message.content
-        
-#         db_handler.set_collection("legal-case-research")
-#         db_handler.store_session(new_session_id, {"response": answer})
-        
-#         return {"session_id": new_session_id, "research_results": answer}
-    
-#     except Exception as e:
-#         return JSONResponse(status_code=500, content={"message": str(e)})
-
-# @app.post("/text-summarizer/")
-# async def text_summarizer(file: UploadFile, session_id: str = Form(None)):
-#     try:
-#         extracted_text = extract_text_from_file(file)
-#         new_session_id = session_id if session_id else generate_session_id()
-        
-#         # Check if it's a continuation of a conversation
-#         if session_id:
-#             continued_response = continue_conversation(session_id, extracted_text)
-#             if continued_response:
-#                 return {"session_id": session_id, "summary": continued_response}
-        
-#         max_input_tokens = 16385
-#         extracted_text = extracted_text[:max_input_tokens]
-        
-#         response = client.chat.completions.create(
-#             model="gpt-3.5-turbo",
-#             messages=[
-#                 {"role": "system", "content": "Summarize the document content."},
-#                 {"role": "user", "content": extracted_text},
-#             ],
-#             temperature=0.7,
-#             n=1,
-#             stop=None,
-#             timeout=30,
-#         )
-#         summary = response.choices[0].message.content.strip()
-        
-#         db_handler.set_collection("text-summarizer")
-#         db_handler.store_session(new_session_id, {"response": summary})
-        
-#         return {"session_id": new_session_id, "summary": summary}
-    
-#     except Exception as e:
-#         return JSONResponse(status_code=500, content={"message": str(e)})
-
-# if __name__ == "__main__":
-#     import uvicorn
-#     uvicorn.run(app, host="0.0.0.0", port=8000)
-
-
-#===================================================================================================
-
-# from fastapi import FastAPI, File, UploadFile, HTTPException
-# from fastapi.responses import JSONResponse
-# from pydantic import BaseModel
-# import os
-# from dotenv import load_dotenv
-# import io
-# from uuid import uuid4
-# from pdfminer.high_level import extract_text as extract_pdf_text
-# import docx
-# from mongodb_handler import MongoDBHandler
-# from openai import OpenAI
-# from fastapi.middleware.cors import CORSMiddleware 
-# import shutil  # Added for file saving
-
-# # Load environment variables
-# load_dotenv()
-
-# # FastAPI app initialization
-# app = FastAPI()
-
-# # Add CORS middleware
-# app.add_middleware(
-#     CORSMiddleware,
-#     allow_origins=["*"],  # Allows all origins
-#     allow_credentials=True,
-#     allow_methods=["*"],
-#     allow_headers=["*"],
-# )
-
-# # MongoDB handler instance
-# db_handler = MongoDBHandler(uri="mongodb://localhost:27017", db_name="chat-session")
-
-# # Initialize OpenAI client
-# openai_api_key = os.getenv("OPENAI_API_KEY")
-# print(f"OpenAI API Key Loaded: {bool(openai_api_key)}")  # Debugging API Key Load
-# client = OpenAI(api_key=openai_api_key)
-
-# # Helper function to generate session ID
-# def generate_session_id():
-#     session_id = str(uuid4())
-#     print(f"Generated Session ID: {session_id}")  # Debugging Session ID Generation
-#     return session_id
-
-# # Helper function to save the uploaded file
-# def save_uploaded_file(upload_file: UploadFile, destination: str):
-#     # Create the directory if it does not exist
-#     os.makedirs(os.path.dirname(destination), exist_ok=True)
-    
-#     try:
-#         with open(destination, "wb") as buffer:
-#             shutil.copyfileobj(upload_file.file, buffer)
-#         print(f"File saved successfully to {destination}")  # Debugging File Saving
-#     except Exception as e:
-#         print(f"Error saving file: {str(e)}")
-#         raise HTTPException(status_code=500, detail=f"Error saving file: {str(e)}")
-
-# # Helper functions for file extraction (from your code)
-# def extract_text_from_txt(file_path):
-#     with open(file_path, "r", encoding="utf-8") as file:
-#         return file.read()
-
-# def extract_text_from_docx(file_path):
-#     doc = docx.Document(file_path)
-#     return "\n".join([para.text for para in doc.paragraphs])
-
-# def extract_text_from_pdf(pdf_input):
-#     print(f"Extracting text from PDF...")  # Debugging PDF Extraction
-#     if isinstance(pdf_input, io.BytesIO):
-#         pdf_input.seek(0)
-#     return extract_pdf_text(pdf_input)
-
-# def extract_text_from_file(file_path: str):
-#     extension = file_path.split(".")[-1].lower()
-#     print(f"File extension detected: {extension}")  # Debugging File Extension
-#     if extension == "pdf":
-#         return extract_text_from_pdf(file_path)
-#     elif extension == "txt":
-#         return extract_text_from_txt(file_path)
-#     elif extension == "docx":
-#         return extract_text_from_docx(file_path)
-#     else:
-#         raise ValueError(f"Unsupported file type: {extension}")
-
-# # BaseModel for input parameters
-# class TextRequest(BaseModel):
-#     text: str
-
-# @app.post("/headnote")
-# async def generate_headnote(file: UploadFile = File(...)):
-#     session_id = generate_session_id()
-    
-#     # Define the path where the file will be saved (inside headnote folder)
-#     save_path = f"./uploaded_files/headnote/{file.filename}"
-
-#     try:
-#         # Save the uploaded file to the headnote directory
-#         save_uploaded_file(file, save_path)
-
-#         # Extract text from the uploaded file
-#         print(f"File uploaded: {file.filename}")  # Debugging File Upload
-#         if file.filename.endswith(".pdf"):
-#             pdf_text = extract_text_from_pdf(io.BytesIO(open(save_path, 'rb').read()))
-#             print(f"Extracted Text: {pdf_text[:100]}...")  # Debugging Extracted Text Preview
-#         else:
-#             raise HTTPException(status_code=400, detail="Unsupported file type.")
-        
-#         # Truncate text if necessary
-#         max_input_tokens = 16385
-#         pdf_text = pdf_text[:max_input_tokens]
-#         print(f"Text truncated to {max_input_tokens} tokens.")  # Debugging Text Truncation
-        
-#         # Call OpenAI for headnote generation
-#         print("Calling OpenAI API for headnote generation...")  # Debugging API Call
-#         response = client.chat.completions.create(
-#             model="gpt-3.5-turbo-1106",
-#             messages=[
-#                 {"role": "system", "content": """I would like you to be an experienced legal professional to write headnote for the legalcase. I will give you a basic information on legal case and you will have to write the legal headnote as per Indian Penal Code (IPC) and do remeber that You just need to generate the headnote for the given case details with possible sections related to that case. 
-                 
-# #              Example :A.P. Municipalities Act, 1965 - Sections 228 and 378 - Hyderabad Municipal Corporations Act, 1955, Sections 451, 461 and 485 - Suits filed questioning the notice issued by Municipalities or Corporations complaining of violation of Building Rules - Civil Courts should act with circumspection in entertaining the suits - No injunction should ordinarily be issued against the Municipality or the Corporation - The plaintiff should not be allowed to commence or complete the constructions alleged to be made in contravention of the Building Regulations."""},
-#                 {"role": "user", "content": pdf_text},
-#             ],
-#             temperature=0.7
-#         )
-#         headnote = response.choices[0].message.content.strip()
-#         print(f"Received headnote from OpenAI: {headnote}")  # Debugging OpenAI Response
-        
-#         # Store session data in MongoDB
-#         db_handler.set_collection("headnote-generation")
-#         db_handler.store_session(session_id, {"response": headnote})
-#         print(f"Stored headnote in MongoDB with session ID: {session_id}")  # Debugging MongoDB Storage
-        
-#         return {"session_id": session_id, "headnote": headnote}
-    
-#     except Exception as e:
-#         print(f"Error in headnote generation: {str(e)}")  # Debugging Error
-#         raise HTTPException(status_code=500, detail=f"Error generating headnote: {str(e)}")
-
-# @app.post("/ipc-classifier")
-# async def classify_ipc(file: UploadFile = File(...)):
-#     session_id = generate_session_id()
-
-#     # Define the path where the file will be saved (inside ipc-classifier folder)
-#     save_path = f"./uploaded_files/ipc-classifier/{file.filename}"
-
-#     try:
-#         # Ensure content type is correct
-#         if file.content_type not in ["application/pdf"]:
-#             raise HTTPException(status_code=400, detail="Unsupported file type.")
-
-#         # Save the uploaded file to the ipc-classifier directory
-#         save_uploaded_file(file, save_path)
-
-#         # Extract text from the uploaded file
-#         print(f"File uploaded: {file.filename}")  # Debugging File Upload
-#         if file.filename.endswith(".pdf"):
-#             pdf_text = extract_text_from_pdf(io.BytesIO(open(save_path, 'rb').read()))
-#             print(f"Extracted Text: {pdf_text[:100]}...")  # Debugging Extracted Text Preview
-#         else:
-#             raise HTTPException(status_code=400, detail="Unsupported file type.")
-        
-#         # Truncate text if necessary
-#         max_input_tokens = 16385
-#         pdf_text = pdf_text[:max_input_tokens]
-#         print(f"Text truncated to {max_input_tokens} tokens.")  # Debugging Text Truncation
-        
-#         # Call OpenAI for IPC classification
-#         print("Calling OpenAI API for IPC classification...")  # Debugging API Call
-#         response = client.chat.completions.create(
-#             model="gpt-3.5-turbo",
-#             messages=[
-#                 {"role": "system", "content": "I would like you to be an experienced legal professional who gives the information about the IPC sections related to a Indian Legal Case. I will give you the details of legal case and you just give me the list of IPC sections which will be related to that case. Do remember that you just have to give only the section numbers related to that given case do not give any more or detailed information."},
-#                 {"role": "user", "content": pdf_text},
-#             ],
-#             temperature=0.7
-#         )
-#         ipc_sections = response.choices[0].message.content.strip()
-#         print(f"Received IPC sections from OpenAI: {ipc_sections}")  # Debugging OpenAI Response
-        
-#         # Store session data in MongoDB
-#         db_handler.set_collection("ipc-classifier")
-#         db_handler.store_session(session_id, {"sections": ipc_sections})
-#         print(f"Stored IPC sections in MongoDB with session ID: {session_id}")  # Debugging MongoDB Storage
-        
-#         return {"session_id": session_id, "ipc_sections": ipc_sections}
-    
-#     except Exception as e:
-#         print(f"Error in IPC classification: {str(e)}")  # Debugging Error
-#         raise HTTPException(status_code=500, detail=f"Error classifying IPC: {str(e)}")
-
-
-# @app.post("/legal-research")
-# async def legal_case_research(file: UploadFile = File(...)):
-#     session_id = generate_session_id()
-
-#     # Define the path where the file will be saved (inside legal-research folder)
-#     save_path = f"./uploaded_files/legal-research/{file.filename}"
-
-#     try:
-#         # Save the uploaded file to the legal-research directory
-#         save_uploaded_file(file, save_path)
-
-#         # Extract text from the uploaded file
-#         print(f"File uploaded: {file.filename}")  # Debugging File Upload
-#         if file.filename.endswith(".pdf"):
-#             pdf_text = extract_text_from_pdf(io.BytesIO(open(save_path, 'rb').read()))
-#             print(f"Extracted Text: {pdf_text[:100]}...")  # Debugging Extracted Text Preview
-#         else:
-#             raise HTTPException(status_code=400, detail="Unsupported file type.")
-        
-#         # Truncate text if necessary
-#         max_input_tokens = 16385
-#         pdf_text = pdf_text[:max_input_tokens]
-#         print(f"Text truncated to {max_input_tokens} tokens.")  # Debugging Text Truncation
-        
-#         # Call OpenAI for legal case research
-#         print("Calling OpenAI API for legal case research...")  # Debugging API Call
-#         response = client.chat.completions.create(
-#             model="gpt-3.5-turbo-1106",
-#             messages=[
-#                 {"role": "system", "content": "Provide 5 Supreme Court cases related to the case."},
-#                 {"role": "user", "content": pdf_text},
-#             ],
-#             temperature=0.7
-#         )
-#         research_result = response.choices[0].message.content.strip()
-#         print(f"Received legal research result from OpenAI: {research_result}")  # Debugging OpenAI Response
-        
-#         # Store session data in MongoDB
-#         db_handler.set_collection("legal-case-research")
-#         db_handler.store_session(session_id, {"response": research_result})
-#         print(f"Stored legal research result in MongoDB with session ID: {session_id}")  # Debugging MongoDB Storage
-        
-#         return {"session_id": session_id, "research_result": research_result}
-    
-#     except Exception as e:
-#         print(f"Error in legal research: {str(e)}")  # Debugging Error
-#         raise HTTPException(status_code=500, detail=f"Error conducting legal case research: {str(e)}")
-
-# @app.post("/text-summarizer")
-# async def summarize_text(file: UploadFile = File(...)):
-#     session_id = generate_session_id()
-
-#     # Define the path where the file will be saved (inside text-summarizer folder)
-#     save_path = f"./uploaded_files/text-summarizer/{file.filename}"
-
-#     try:
-#         # Save the uploaded file to the text-summarizer directory
-#         save_uploaded_file(file, save_path)
-
-#         # Extract text from the uploaded file
-#         print(f"File uploaded: {file.filename}")  # Debugging File Upload
-#         if file.filename.endswith(".pdf"):
-#             extracted_text = extract_text_from_pdf(io.BytesIO(open(save_path, 'rb').read()))
-#             print(f"Extracted Text: {extracted_text[:100]}...")  # Debugging Extracted Text Preview
-#         else:
-#             raise HTTPException(status_code=400, detail="Unsupported file type.")
-        
-#         # Truncate text if necessary
-#         max_input_tokens = 16385
-#         extracted_text = extracted_text[:max_input_tokens]
-#         print(f"Text truncated to {max_input_tokens} tokens.")  # Debugging Text Truncation
-        
-#         # Call OpenAI for text summarization
-#         print("Calling OpenAI API for text summarization...")  # Debugging API Call
-#         response = client.chat.completions.create(
-#             model="gpt-3.5-turbo",
-#             messages=[
-#                 {"role": "system", "content": "Summarize the document content."},
-#                 {"role": "user", "content": extracted_text},
-#             ],
-#             temperature=0.7
-#         )
-#         summary = response.choices[0].message.content.strip()
-#         print(f"Received summary from OpenAI: {summary}")  # Debugging OpenAI Response
-        
-#         # Store session data in MongoDB
-#         db_handler.set_collection("text-summarizer")
-#         db_handler.store_session(session_id, {"response": summary})
-#         print(f"Stored summary in MongoDB with session ID: {session_id}")  # Debugging MongoDB Storage
-        
-#         return {"session_id": session_id, "summary": summary}
-    
-#     except Exception as e:
-#         print(f"Error in summarizing text: {str(e)}")  # Debugging Error
-#         raise HTTPException(status_code=500, detail=f"Error summarizing text: {str(e)}")
-
-# from pydantic import BaseModel
-
-# # Define a Pydantic model for the input
-# class ConversationInput(BaseModel):
-#     session_id: str
-#     user_input: str
-
-# @app.post("/continue-conversation")
-# async def continue_chat(conversation: ConversationInput):
-#     try:
-#         # Log received input for debugging
-#         print(f"Received input: session_id={conversation.session_id}, user_input={conversation.user_input}")
-        
-#         # Retrieve previous session data
-#         previous_session = db_handler.retrieve_session(conversation.session_id)
-
-#         if previous_session is None:
-#             raise HTTPException(status_code=404, detail=f"Session {conversation.session_id} not found.")
-        
-#         if "response" not in previous_session:
-#             raise HTTPException(status_code=404, detail=f"No previous response found in session {conversation.session_id}.")
-        
-#         previous_response = previous_session["response"]
-#         print(f"Previous response: {previous_response}")  # Debugging Previous Response
-        
-#         if previous_response == conversation.user_input:
-#             print("Same response as previous session. Skipping API call.")  # Debugging Skipped Call
-#             return {"session_id": conversation.session_id, "response": previous_response}
-        
-#         # Call OpenAI for conversation continuation
-#         print("Calling OpenAI API for conversation continuation...")  # Debugging API Call
-#         response = client.chat.completions.create(
-#             model="gpt-3.5-turbo",
-#             messages=[
-#                 {"role": "system", "content": "Continue conversation based on previous response."},
-#                 {"role": "user", "content": previous_response},
-#                 {"role": "user", "content": conversation.user_input}
-#             ],
-#             temperature=0.7
-#         )
-#         follow_up_response = response.choices[0].message.content.strip()
-#         print(f"Received follow-up response: {follow_up_response}")  # Debugging OpenAI Response
-        
-#         # Store session data in MongoDB
-#         db_handler.set_collection("conversation-continuation")
-#         db_handler.store_session(conversation.session_id, {"response": follow_up_response})
-#         print(f"Stored follow-up response in MongoDB with session ID: {conversation.session_id}")  # Debugging MongoDB Storage
-        
-#         return {"session_id": conversation.session_id, "response": follow_up_response}
-    
-#     except Exception as e:
-#         print(f"Error in continuing conversation: {str(e)}")  # Debugging Error
-#         raise HTTPException(status_code=500, detail=f"Error continuing conversation: {str(e)}")
-
-#==================================================================================================
-
 from fastapi import FastAPI, File, UploadFile, HTTPException
+import json
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 import os
 from dotenv import load_dotenv
 import io
+import boto3
 from uuid import uuid4
 from pdfminer.high_level import extract_text as extract_pdf_text
 import docx
 from mongodb_handler import MongoDBHandler
-from openai import OpenAI
 from fastapi.middleware.cors import CORSMiddleware
 import shutil  # Added for file saving
 
@@ -1536,10 +31,35 @@ app.add_middleware(
 # MongoDB handler instance
 db_handler = MongoDBHandler(uri="mongodb://iicladmin:iiclindia%40123@18.212.60.183:27017/?authSource=admin", db_name="chat-session")
 
-# Initialize OpenAI client
-openai_api_key = os.getenv("OPENAI_API_KEY")
-print(f"OpenAI API Key Loaded: {bool(openai_api_key)}")  # Debugging API Key Load
-client = OpenAI(api_key=openai_api_key)
+# Load AWS credentials from environment variables
+aws_access_key = os.getenv("AWS_ACCESS_KEY_ID")
+aws_secret_key = os.getenv("AWS_SECRET_ACCESS_KEY")
+aws_region = os.getenv("AWS_REGION")
+
+# Initialize Bedrock client using boto3
+import boto3
+client = boto3.client(
+    service_name="bedrock-runtime",
+    region_name=aws_region,
+    aws_access_key_id=aws_access_key,
+    aws_secret_access_key=aws_secret_key
+)
+
+# List and print Bedrock foundation models
+try:
+    bedrock_client = boto3.client(
+        service_name="bedrock",
+        region_name=aws_region,
+        aws_access_key_id=aws_access_key,
+        aws_secret_access_key=aws_secret_key
+    )
+    response = bedrock_client.list_foundation_models()
+    for model in response.get("modelSummaries", []):
+        print(model["modelId"], "-", model["providerName"])
+except Exception as e:
+    print("Error listing Bedrock foundation models:", e)
+
+
 
 # Helper function to generate session ID
 def generate_session_id():
@@ -1620,20 +140,26 @@ async def generate_headnote(file: UploadFile = File(...)):
         pdf_text = pdf_text[:max_input_tokens]
         print(f"Text truncated to {max_input_tokens} tokens.")  # Debugging Text Truncation
 
-        # Call OpenAI for headnote generation
-        print("Calling OpenAI API for headnote generation...")  # Debugging API Call
-        response = client.chat.completions.create(
-            model="gpt-3.5-turbo-1106",
-            messages=[
-                {"role": "system", "content": """I would like you to be an experienced legal professional to write headnote for the legalcase. I will give you a basic information on legal case and you will have to write the legal headnote as per Indian Penal Code (IPC) and do remeber that You just need to generate the headnote for the given case details with possible sections related to that case. 
-                 
-#              Example :A.P. Municipalities Act, 1965 - Sections 228 and 378 - Hyderabad Municipal Corporations Act, 1955, Sections 451, 461 and 485 - Suits filed questioning the notice issued by Municipalities or Corporations complaining of violation of Building Rules - Civil Courts should act with circumspection in entertaining the suits - No injunction should ordinarily be issued against the Municipality or the Corporation - The plaintiff should not be allowed to commence or complete the constructions alleged to be made in contravention of the Building Regulations."""},
-                {"role": "user", "content": pdf_text},
-            ],
-            temperature=0.7
+
+        # Call Bedrock Claude for headnote generation
+        print("Calling Bedrock Claude for headnote generation...")  # Debugging API Call
+        system_prompt = """I would like you to be an experienced legal professional to write headnote for the legalcase. I will give you a basic information on legal case and you will have to write the legal headnote as per Indian Penal Code (IPC) and do remember that you just need to generate the headnote for the given case details with possible sections related to that case.\n\n# Example :A.P. Municipalities Act, 1965 - Sections 228 and 378 - Hyderabad Municipal Corporations Act, 1955, Sections 451, 461 and 485 - Suits filed questioning the notice issued by Municipalities or Corporations complaining of violation of Building Rules - Civil Courts should act with circumspection in entertaining the suits - No injunction should ordinarily be issued against the Municipality or the Corporation - The plaintiff should not be allowed to commence or complete the constructions alleged to be made in contravention of the Building Regulations."""
+        payload = {
+            "anthropic_version": "bedrock-2023-05-31",
+            "max_tokens": 4096,
+            "system": system_prompt,
+            "messages": [
+                {"role": "user", "content": pdf_text}
+            ]
+        }
+        response = client.invoke_model(
+            modelId="anthropic.claude-3-sonnet-20240229-v1:0",
+            body=json.dumps(payload),
+            contentType="application/json"
         )
-        headnote = response.choices[0].message.content.strip()
-        print(f"Received headnote from OpenAI: {headnote}")  # Debugging OpenAI Response
+        response_body = json.loads(response["body"].read()) if hasattr(response["body"], "read") else json.loads(response["body"])
+        headnote = response_body["content"][0]["text"].strip() if "content" in response_body and response_body["content"] else "No response from model."
+        print(f"Received headnote from Bedrock: {headnote}")  # Debugging Bedrock Response
 
         # Store session data in MongoDB
         db_handler.set_collection("headnote-generation")
@@ -1674,46 +200,25 @@ async def classify_ipc(file: UploadFile = File(...)):
         pdf_text = pdf_text[:max_input_tokens]
         print(f"Text truncated to {max_input_tokens} tokens.")  # Debugging Text Truncation
 
-        # Call OpenAI for IPC classification
-        print("Calling OpenAI API for IPC classification...")  # Debugging API Call
-        response = client.chat.completions.create(
-            model="gpt-3.5-turbo",
-            messages=[
-                {"role": "system", "content": """I would like you to be an experienced legal professional who provides both the relevant IPC sections and the reasons for their applicability based on the details of a given Indian legal case. First, you will identify the relevant IPC sections for the case. After identifying the sections, you will provide 5 reasons why the case is related to those particular IPC sections.
-
-Please note that there have been recent changes in the IPC sections related to the given case. The previous IPC sections and their updated versions are as follows:
-
-Previous IPC Section: IPC Section 420 - 'Cheating'
-New IPC Section: IPC Section 316 - 'Cheating'
-
-Previous IPC Section: IPC Section 124A - 'Sedition'
-New IPC Section: IPC Section 150 - 'Sedition'
-
-Previous IPC Section: IPC Section 302 - 'Murder'
-New IPC Section: IPC Section 302 - 'Snatching'
-
-Previous IPC Section: IPC Section 307 - 'Attempt to murder'
-New IPC Section: IPC Section 307 - 'Robbery'
-
-Previous IPC Sections: IPC Sections 375 and 376 - 'Rape'
-New IPC Section: IPC Section 63 - 'Rape'
-
-Previous IPC Section: IPC Section 120B - 'Criminal conspiracy'
-New IPC Section: IPC Section 120 - 'Voluntarily causing hurt or grievous hurt on provocation'
-
-Previous IPC Section: IPC Section 505 - 'Statements creating enmity'
-New IPC Section: IPC Section 194 - 'Promoting enmity between different groups on the ground of religion, race, place of birth, residence, language, etc., and doing acts prejudicial to the maintenance of harmony'
-
-Previous IPC Section: IPC Section 499 - 'Defamation'
-New IPC Section: IPC Section 354 - 'Defamation'
-
-For any given case, you must first identify the IPC sections (only section numbers) relevant to the case, and then, for each IPC section, provide 5 concise reasons explaining why the case is related to the identified IPC sections. Ensure that you respond as per the new IPC sections whenever applicable."""},
-                {"role": "user", "content": pdf_text},
-            ],
-            temperature=0.7
+        # Call Bedrock Claude for IPC classification
+        print("Calling Bedrock Claude for IPC classification...")  # Debugging API Call
+        system_prompt = """I would like you to be an experienced legal professional who provides both the relevant IPC sections and the reasons for their applicability based on the details of a given Indian legal case. First, you will identify the relevant IPC sections for the case. After identifying the sections, you will provide 5 reasons why the case is related to those particular IPC sections.\n\nPlease note that there have been recent changes in the IPC sections related to the given case. The previous IPC sections and their updated versions are as follows:\n\nPrevious IPC Section: IPC Section 420 - 'Cheating'\nNew IPC Section: IPC Section 316 - 'Cheating'\n\nPrevious IPC Section: IPC Section 124A - 'Sedition'\nNew IPC Section: IPC Section 150 - 'Sedition'\n\nPrevious IPC Section: IPC Section 302 - 'Murder'\nNew IPC Section: IPC Section 302 - 'Snatching'\n\nPrevious IPC Section: IPC Section 307 - 'Attempt to murder'\nNew IPC Section: IPC Section 307 - 'Robbery'\n\nPrevious IPC Sections: IPC Sections 375 and 376 - 'Rape'\nNew IPC Section: IPC Section 63 - 'Rape'\n\nPrevious IPC Section: IPC Section 120B - 'Criminal conspiracy'\nNew IPC Section: IPC Section 120 - 'Voluntarily causing hurt or grievous hurt on provocation'\n\nPrevious IPC Section: IPC Section 505 - 'Statements creating enmity'\nNew IPC Section: IPC Section 194 - 'Promoting enmity between different groups on the ground of religion, race, place of birth, residence, language, etc., and doing acts prejudicial to the maintenance of harmony'\n\nPrevious IPC Section: IPC Section 499 - 'Defamation'\nNew IPC Section: IPC Section 354 - 'Defamation'\n\nFor any given case, you must first identify the IPC sections (only section numbers) relevant to the case, and then, for each IPC section, provide 5 concise reasons explaining why the case is related to the identified IPC sections. Ensure that you respond as per the new IPC sections whenever applicable."""
+        payload = {
+            "anthropic_version": "bedrock-2023-05-31",
+            "max_tokens": 4096,
+            "system": system_prompt,
+            "messages": [
+                {"role": "user", "content": pdf_text}
+            ]
+        }
+        response = client.invoke_model(
+            modelId="anthropic.claude-3-sonnet-20240229-v1:0",
+            body=json.dumps(payload),
+            contentType="application/json"
         )
-        ipc_sections = response.choices[0].message.content.strip()
-        print(f"Received IPC sections from OpenAI: {ipc_sections}")  # Debugging OpenAI Response
+        response_body = json.loads(response["body"].read()) if hasattr(response["body"], "read") else json.loads(response["body"])
+        ipc_sections = response_body["content"][0]["text"].strip() if "content" in response_body and response_body["content"] else "No response from model."
+        print(f"Received IPC sections from Bedrock: {ipc_sections}")  # Debugging Bedrock Response
 
         # Store session data in MongoDB
         db_handler.set_collection("ipc-classifier")
@@ -1750,18 +255,26 @@ async def legal_case_research(file: UploadFile = File(...)):
         pdf_text = pdf_text[:max_input_tokens]
         print(f"Text truncated to {max_input_tokens} tokens.")  # Debugging Text Truncation
 
-        # Call OpenAI for legal case research
-        print("Calling OpenAI API for legal case research...")  # Debugging API Call
-        response = client.chat.completions.create(
-            model="gpt-3.5-turbo-1106",
-            messages=[
-                {"role": "system", "content": "I would like you to be an experienced legal researcher. I will give you the case details and you have to give 5 previous cases along with brief details of the case which are solved by supreme court earlier of the similar type to the case details given along with the probability score for that particular case."},
-                {"role": "user", "content": pdf_text},
-            ],
-            temperature=0.7
+
+        # Call Bedrock Claude for legal case research
+        print("Calling Bedrock Claude for legal case research...")  # Debugging API Call
+        system_prompt = "I would like you to be an experienced legal researcher. I will give you the case details and you have to give 5 previous cases along with brief details of the case which are solved by supreme court earlier of the similar type to the case details given along with the probability score for that particular case."
+        payload = {
+            "anthropic_version": "bedrock-2023-05-31",
+            "max_tokens": 4096,
+            "system": system_prompt,
+            "messages": [
+                {"role": "user", "content": pdf_text}
+            ]
+        }
+        response = client.invoke_model(
+            modelId="anthropic.claude-3-sonnet-20240229-v1:0",
+            body=json.dumps(payload),
+            contentType="application/json"
         )
-        research_result = response.choices[0].message.content.strip()
-        print(f"Received legal research result from OpenAI: {research_result}")  # Debugging OpenAI Response
+        response_body = json.loads(response["body"].read()) if hasattr(response["body"], "read") else json.loads(response["body"])
+        research_result = response_body["content"][0]["text"].strip() if "content" in response_body and response_body["content"] else "No response from model."
+        print(f"Received legal research result from Bedrock: {research_result}")  # Debugging Bedrock Response
 
         # Store session data in MongoDB
         db_handler.set_collection("legal-case-research")
@@ -1798,18 +311,26 @@ async def summarize_text(file: UploadFile = File(...)):
         extracted_text = extracted_text[:max_input_tokens]
         print(f"Text truncated to {max_input_tokens} tokens.")  # Debugging Text Truncation
 
-        # Call OpenAI for text summarization
-        print("Calling OpenAI API for text summarization...")  # Debugging API Call
-        response = client.chat.completions.create(
-            model="gpt-3.5-turbo",
-            messages=[
-                {"role": "system", "content": "Summarize the document content."},
-                {"role": "user", "content": extracted_text},
-            ],
-            temperature=0.7
+
+        # Call Bedrock Claude for text summarization
+        print("Calling Bedrock Claude for text summarization...")  # Debugging API Call
+        system_prompt = "Summarize the document content."
+        payload = {
+            "anthropic_version": "bedrock-2023-05-31",
+            "max_tokens": 4096,
+            "system": system_prompt,
+            "messages": [
+                {"role": "user", "content": extracted_text}
+            ]
+        }
+        response = client.invoke_model(
+            modelId="anthropic.claude-3-sonnet-20240229-v1:0",
+            body=json.dumps(payload),
+            contentType="application/json"
         )
-        summary = response.choices[0].message.content.strip()
-        print(f"Received summary from OpenAI: {summary}")  # Debugging OpenAI Response
+        response_body = json.loads(response["body"].read()) if hasattr(response["body"], "read") else json.loads(response["body"])
+        summary = response_body["content"][0]["text"].strip() if "content" in response_body and response_body["content"] else "No response from model."
+        print(f"Received summary from Bedrock: {summary}")  # Debugging Bedrock Response
 
         # Store session data in MongoDB
         db_handler.set_collection("text-summarizer")
@@ -1848,19 +369,26 @@ async def continue_ipc_conversation(conversation: ConversationInput):
             print("Same sections as previous session. Skipping API call.")
             return {"session_id": conversation.session_id, "response": previous_sections}
 
-        # Call OpenAI for conversation continuation specifically for IPC Classifier
-        print("Calling OpenAI API for IPC conversation continuation...")
-        response = client.chat.completions.create(
-            model="gpt-3.5-turbo",
-            messages=[
-                {"role": "system", "content": "Continue the IPC classification conversation based on previous sections."},
-                {"role": "user", "content": previous_sections},
-                {"role": "user", "content": conversation.user_input}
-            ],
-            temperature=0.7
+
+        # Call Bedrock Claude for IPC conversation continuation
+        print("Calling Bedrock Claude for IPC conversation continuation...")
+        prompt = f"Previous sections: {previous_sections}\nUser input: {conversation.user_input}\nContinue the IPC classification conversation based on the above."
+        payload = {
+            "anthropic_version": "bedrock-2023-05-31",
+            "max_tokens": 4096,
+            "system": "You are an experienced legal professional. Continue the IPC classification conversation based on previous sections and user input.",
+            "messages": [
+                {"role": "user", "content": prompt}
+            ]
+        }
+        response = client.invoke_model(
+            modelId="anthropic.claude-3-sonnet-20240229-v1:0",
+            body=json.dumps(payload),
+            contentType="application/json"
         )
-        follow_up_response = response.choices[0].message.content.strip()
-        print(f"Received follow-up IPC response: {follow_up_response}")
+        response_body = json.loads(response["body"].read()) if hasattr(response["body"], "read") else json.loads(response["body"])
+        follow_up_response = response_body["content"][0]["text"].strip() if "content" in response_body and response_body["content"] else "No response from model."
+        print(f"Received follow-up IPC response from Bedrock: {follow_up_response}")
 
         # Store the new response under 'sections'
         db_handler.store_session(conversation.session_id, {"sections": follow_up_response})
@@ -1898,19 +426,26 @@ async def continue_legal_research_conversation(conversation: ConversationInput):
             print("Same response as previous session. Skipping API call.")
             return {"session_id": conversation.session_id, "response": previous_response}
 
-        # Call OpenAI for conversation continuation specifically for Legal Research
-        print("Calling OpenAI API for Legal Research conversation continuation...")
-        response = client.chat.completions.create(
-            model="gpt-3.5-turbo",
-            messages=[
-                {"role": "system", "content": "Continue the legal research conversation based on previous response."},
-                {"role": "user", "content": previous_response},
-                {"role": "user", "content": conversation.user_input}
-            ],
-            temperature=0.7
+
+        # Call Bedrock Claude for Legal Research conversation continuation
+        print("Calling Bedrock Claude for Legal Research conversation continuation...")
+        prompt = f"Previous response: {previous_response}\nUser input: {conversation.user_input}\nContinue the legal research conversation based on the above."
+        payload = {
+            "anthropic_version": "bedrock-2023-05-31",
+            "max_tokens": 4096,
+            "system": "You are an experienced legal researcher. Continue the legal research conversation based on previous response and user input.",
+            "messages": [
+                {"role": "user", "content": prompt}
+            ]
+        }
+        response = client.invoke_model(
+            modelId="anthropic.claude-3-sonnet-20240229-v1:0",
+            body=json.dumps(payload),
+            contentType="application/json"
         )
-        follow_up_response = response.choices[0].message.content.strip()
-        print(f"Received follow-up Legal Research response: {follow_up_response}")
+        response_body = json.loads(response["body"].read()) if hasattr(response["body"], "read") else json.loads(response["body"])
+        follow_up_response = response_body["content"][0]["text"].strip() if "content" in response_body and response_body["content"] else "No response from model."
+        print(f"Received follow-up Legal Research response from Bedrock: {follow_up_response}")
 
         # Store session data in MongoDB
         db_handler.store_session(conversation.session_id, {"response": follow_up_response})
@@ -1932,17 +467,12 @@ import os
 import PyPDF2
 import uuid
 from pymongo import MongoClient
-from openai import OpenAI
 import shutil  # For saving files locally
 from pathlib import Path  # For handling file paths
 
 # # Initialize FastAPI app
 # app = FastAPI()
 
-# # Initialize OpenAI client
-# openai_api_key = os.getenv("OPENAI_API_KEY")
-# print(f"OpenAI API Key Loaded: {bool(openai_api_key)}")  # Debugging API Key Load
-# client = OpenAI(api_key=openai_api_key)
 
 # MongoDB connection
 MONGO_URI = os.getenv("MONGO_URI", "mongodb://iicladmin:iiclindia%40123@18.212.60.183:27017/?authSource=admin")
@@ -2250,9 +780,6 @@ from fastapi.responses import FileResponse
 # # Initialize FastAPI app
 # app = FastAPI()
 
-# # Getting the OpenAI API key from the environment variables
-# openai_api_key = os.environ.get("OPENAI_API_KEY")
-# openai.api_key = openai_api_key
 
 # Initialize MongoDB client and define the database
 mongo_client = MongoClient("mongodb://iicladmin:iiclindia%40123@18.212.60.183:27017/?authSource=admin")
@@ -2305,7 +832,7 @@ def generate_employee_agreement(agreement_details):
             "additional_clauses": "The Employee agrees to comply with the UAE Federal Law No. 8 of 1980 regulating Labor Relations."
         },
         "india": {
-            "governing_law": "This Agreement shall be governed by and construed in accordance with the laws of India. The parties submit to the exclusive jurisdiction of the courts of [Specify State], India.",
+            "governing_law": "This Agreement shall be governed by and construed in accordance with the laws of India. The parties submit to the exclusive jurisdiction of the courts in the state where the property is located.",
             "additional_clauses": "The Employee agrees to comply with the applicable labor laws under the Shops and Establishment Act of the relevant state."
         }
     }
@@ -2999,18 +1526,22 @@ def generate_lease_contract(party_a, party_b, jurisdiction, lease_details):
     Ensure that the agreement includes all standard clauses for corporate lease agreements, adjusted for the specified jurisdiction, and is drafted in clear, formal legal language.
     """
 
-    # Call OpenAI GPT-3.5 Turbo API to generate the agreement
-    response = client.chat.completions.create(
-        model="gpt-3.5-turbo",
-        messages=[
-            {"role": "system", "content": "You are a highly skilled legal assistant specializing in drafting comprehensive corporate lease agreements. Provide the full lease agreement based on the details provided, ensuring all clauses are included and compliant with the specified jurisdiction. Generate at least 7000 words."},
+    # Call Bedrock Claude for lease agreement generation
+    payload = {
+        "anthropic_version": "bedrock-2023-05-31",
+        "max_tokens": 4096,
+        "system": "You are a highly skilled legal assistant specializing in drafting comprehensive corporate lease agreements. Provide the full lease agreement based on the details provided, ensuring all clauses are included and compliant with the specified jurisdiction. Generate at least 7000 words.",
+        "messages": [
             {"role": "user", "content": prompt}
-        ],
-        max_tokens=4096,
-        temperature=0.5
+        ]
+    }
+    response = client.invoke_model(
+        modelId="anthropic.claude-3-sonnet-20240229-v1:0",
+        body=json.dumps(payload),
+        contentType="application/json"
     )
-
-    lease_agreement = response.choices[0].message.content.strip()
+    response_body = json.loads(response["body"].read()) if hasattr(response["body"], "read") else json.loads(response["body"])
+    lease_agreement = response_body["content"][0]["text"].strip() if "content" in response_body and response_body["content"] else "No response from model."
     return lease_agreement
 
 # Endpoint to handle chat-based interaction for Lease Agreement

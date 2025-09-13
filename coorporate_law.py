@@ -17,7 +17,7 @@ aws_secret_key = os.getenv("AWS_SECRET_ACCESS_KEY")
 aws_region = os.getenv("AWS_REGION")
 
 
-# Example: Bedrock client (for LLMs, like OpenAI equivalent)
+# Example: Bedrock client (for LLMs, like equivalent)
 client = boto3.client(
     service_name="bedrock-runtime",
     region_name=aws_region,
@@ -318,9 +318,7 @@ Ensure that the agreement includes all standard clauses for corporate lease agre
     # # Generate the lease agreement using the assistant
     # import openai
 
-    # # Make sure to set your OpenAI API key
-    # openai.api_key = 'YOUR_OPENAI_API_KEY'
-    
+
     response = client.chat.completions.create(
         model="gpt-3.5-turbo",
         messages=[
@@ -530,7 +528,7 @@ Ensure that the agreement includes all standard clauses for corporate NDAs, adju
     # # Generate the NDA using the assistant
     # import openai
 
-    # # Make sure to set your OpenAI API key
+  
     # openai.api_key = 'YOUR_OPENAI_API_KEY'
 
     response = client.chat.completions.create(
@@ -658,8 +656,6 @@ def generate_employee_agreement(party_a, employee_name, jurisdiction):
     {jd['additional_clauses']}
     """
 
-    # # Generate the agreement using OpenAI GPT-3.5 Turbo
-    # openai.api_key = 'YOUR_OPENAI_API_KEY'  # Replace with your OpenAI API Key
 
     response = client.chat.completions.create(
         model="gpt-3.5-turbo",
