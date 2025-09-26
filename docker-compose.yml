@@ -1,0 +1,20 @@
+version: '3.8'
+
+services:
+  fastapi-app:
+    image: fastapi-app
+    build: .
+    container_name: fastapi-container
+    ports:
+      - "8000:8000"
+    volumes:
+      - .:/app  # Mounts the project directory inside the container
+    environment:
+
+    networks:
+      - fastapi-network
+
+networks:
+  fastapi-network:
+    driver: bridge
+
