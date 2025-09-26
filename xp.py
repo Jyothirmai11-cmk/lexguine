@@ -26,12 +26,12 @@ from uuid import uuid4
 from datetime import datetime
 from fastapi.staticfiles import StaticFiles
 from bson import ObjectId
-
-# Load environment variables,Used to securely store API keys instead of hardcoding them.
-load_dotenv()
-
+from dotenv import load_dotenv
+import os
+import boto3
 # Initialize FastAPI app
 app = FastAPI()
+load_dotenv()
 
 # Add CORS middleware to allow cross-origin requests,
 #Enables Cross-Origin Resource Sharing (CORS) so the API can accept requests from different origins.
@@ -44,35 +44,19 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-#Enables Cross-Origin Resource Sharing (CORS) so the API can accept requests from different origins.
-
-aws_access_key = os.getenv("AWS_ACCESS_KEY_ID")
-aws_secret_key = os.getenv("AWS_SECRET_ACCESS_KEY")
-aws_region = os.getenv("AWS_REGION")
-
-if not all([aws_access_key, aws_secret_key, aws_region]):
-    raise RuntimeError("Missing AWS credentials or region in environment variables.")
-
+aws_bearer_token_bedrock =os.getenv("AWS_BEARER_TOKEN_BEDROCK")
+# Create an Amazon Bedrock client
 client = boto3.client(
     service_name="bedrock-runtime",
-    region_name=aws_region,
-    aws_access_key_id=aws_access_key,
-    aws_secret_access_key=aws_secret_key
+    region_name="us-east-1" 
 )
 
-def list_bedrock_models():
-    try:
-        bedrock_client = boto3.client(
-            service_name="bedrock",
-            region_name=aws_region,
-            aws_access_key_id=aws_access_key,
-            aws_secret_access_key=aws_secret_key
-        )
-        response = bedrock_client.list_foundation_models()
-        for model in response.get("modelSummaries", []):
-            logging.info(f"{model['modelId']} - {model['providerName']}")
-    except Exception as e:
-        logging.error(f"Error listing Bedrock foundation models: {e}")
+
+# Define the model and message
+model_id = "us.anthropic.claude-opus-4-20250514-v1:0"
+messages = [{"role": "user", "content": [{"text": "Hello"}]}]
+
+
 
 # Call list_bedrock_models() only when needed, not at import time.
 
@@ -293,7 +277,7 @@ def generate_embeddings(text_list: List[str]) -> List[List[float]]:
             print(f"Batch content: {batch}")  # Debugging Batch Content
             response = client.embeddings.create(
                 input=batch,
-                model="text-embedding-ada-002"
+                model="amazon.titan-embed-text-v2:0"
             )
             print(f"Embedding response: {response}")  # Debugging Embedding Response
             batch_embeddings = [data.embedding for data in response.data]
@@ -376,9 +360,9 @@ def legal_lens_proofread(file_path):
         with open(file_path, "r", encoding="latin-1") as f:
             contract_text = f.read()
 
-    # Messages API format for Claude 3 (Bedrock)
+
     body = {
-        "anthropic_version": "bedrock-2023-05-31",
+        "anthropic_version": "amazon.titan-embed-text-v2:0",
         "system": "You are a legal expert and professional proofreader.",
         "messages": [
             {
@@ -403,13 +387,15 @@ Review the text and suggest corrections or improvements, categorized by type
         "max_tokens": 2048,
         "temperature": 0.2,
     }
-
-    response = client.invoke_model(
-        modelId="anthropic.claude-3-sonnet-20240229-v1:0",  
-        contentType="application/json",
-        accept="application/json",
-        body=json.dumps(body),
-    )
+    response = client.converse(
+        model_id = "us.anthropic.claude-opus-4-20250514-v1:0",
+        messages=[
+            {
+                "role": "user",
+                "content": [{"text": "Hello"}]
+                }
+                ]
+                )
 
     result = json.loads(response["body"].read())
 
@@ -478,7 +464,7 @@ Return the updated document text only, with the change applied as described abov
 """
 
         body = {
-            "anthropic_version": "bedrock-2023-05-31",
+            "anthropic_version": "amazon.titan-embed-text-v2:0",
             "system": "You are a legal document editor and proofreader. Apply the user's action to the document as instructed.",
             "messages": [
                 {
@@ -491,12 +477,14 @@ Return the updated document text only, with the change applied as described abov
             "max_tokens": 2048,
             "temperature": 0.2
         }
-
-        response = client.invoke_model(
-            modelId="anthropic.claude-3-sonnet-20240229-v1:0",
-            contentType="application/json",
-            accept="application/json",
-            body=json.dumps(body),
+        response = client.converse(
+        modelId=model_id,
+        messages=[
+            {
+                "role": "user",
+                "content": [{"text": "Hello"}]
+                }
+                ]
         )
         response_body = response["body"].read()
         try:
@@ -564,7 +552,7 @@ async def generate_headnote(file: UploadFile = File(...)):
 
         # Prepare Messages API body for Claude 3
         body = {
-            "anthropic_version": "bedrock-2023-05-31",
+            "anthropic_version": "amazon.titan-embed-text-v2:0",
             "system": "You are an experienced legal professional writing headnotes according to Indian Penal Code (IPC).",
             "messages": [
                 {
@@ -579,12 +567,16 @@ async def generate_headnote(file: UploadFile = File(...)):
         }
 
         print("Calling Claude 3 on Bedrock for headnote generation...")
-        response = client.invoke_model(
-            modelId="anthropic.claude-3-sonnet-20240229-v1:0",
-            contentType="application/json",
-            accept="application/json",
-            body=json.dumps(body),
-        )
+        response = client.converse(
+            modelId=model_id,
+            messages=[
+        {
+            "role": "user",
+            "content": [{"text": "Hello"}]
+        }
+    ]
+)
+            
 
         # Read and debug the raw response
         response_body = response["body"].read()
@@ -663,7 +655,10 @@ async def classify_ipc(file: UploadFile = File(...)):
        
         #Call Bedrock Claude for IPC classification
         print("Calling Bedrock Claude for IPC classification...")  # Debugging API Call
-        system_prompt ="""I would like you to be an experienced legal professional who provides both the relevant IPC sections and the reasons for their applicability based on the details of a given Indian legal case. First, you will identify the relevant IPC sections for the case. After identifying the sections, you will provide 5 reasons why the case is related to those particular IPC sections.
+        response = client.converse(
+            modelId=model_id,
+            messages=[
+                {"role": "system", "content": """I would like you to be an experienced legal professional who provides both the relevant IPC sections and the reasons for their applicability based on the details of a given Indian legal case. First, you will identify the relevant IPC sections for the case. After identifying the sections, you will provide 5 reasons why the case is related to those particular IPC sections.
 
 Please note that there have been recent changes in the IPC sections related to the given case. The previous IPC sections and their updated versions are as follows:
 
@@ -691,51 +686,14 @@ New IPC Section: IPC Section 194 - 'Promoting enmity between different groups on
 Previous IPC Section: IPC Section 499 - 'Defamation'
 New IPC Section: IPC Section 354 - 'Defamation'
 
-For any given case, you must first identify the IPC sections (only section numbers) relevant to the case, and then, for each IPC section, provide 5 concise reasons explaining why the case is related to the identified IPC sections. Ensure that you respond as per the new IPC sections whenever applicable."""
-        body = {
-            "anthropic_version": "bedrock-2023-05-31",
-            "system": system_prompt,
-            "messages": [
-                {
-                    "role": "user",
-                    "content": [
-                        {"type": "text", "text": pdf_text}
-                    ]
-                }
+For any given case, you must first identify the IPC sections (only section numbers) relevant to the case, and then, for each IPC section, provide 5 concise reasons explaining why the case is related to the identified IPC sections. Ensure that you respond as per the new IPC sections whenever applicable."""},
+                {"role": "user", "content": pdf_text},
             ],
-            "max_tokens": 2048,
-            "temperature": 0.7
-        }
-        response = client.invoke_model(
-            modelId="anthropic.claude-3-sonnet-20240229-v1:0",
-            contentType="application/json",
-            accept="application/json",
-            body=json.dumps(body),
+            temperature=0.7
         )
-        response_body = response["body"].read()
-        try:
-            result = json.loads(response_body)
-        except Exception as e:
-            print("Could not parse JSON:", str(e))
-            raise ValueError("Failed to parse Bedrock response as JSON")
-        ipc_sections = None
-        if "results" in result:
-            ipc_sections = result["results"][0]["content"][0]["text"].strip()
-        elif "output" in result:
-            ipc_sections = result["output"]["content"][0]["text"].strip()
-        elif "generation" in result:
-            ipc_sections = result["generation"]["content"][0]["text"].strip()
-        elif isinstance(result, dict) and "content" in result and isinstance(result["content"], list):
-            ipc_sections = result["content"][0].get("text", "").strip()
-        elif isinstance(result, str):
-            ipc_sections = result.strip()
-        else:
-            raise ValueError("Cannot find IPC sections in Bedrock response")
-        print(f"Received IPC sections from Claude: {ipc_sections}")  # Debugging Claude Response
-      # Store session data in MongoDB
-        db_handler.set_collection("ipc-classifier")
-        db_handler.store_session(session_id, {"sections": ipc_sections})
-        print(f"Stored IPC sections in MongoDB with session ID: {session_id}")  # Debugging MongoDB Storage
+        ipc_sections = response.choices[0].message.content.strip()
+        print(f"Received IPC sections from OpenAI: {ipc_sections}")  # Debugging OpenAI Response
+
 
         return {
             "session_id": session_id,
@@ -778,7 +736,7 @@ async def legal_case_research(file: UploadFile = File(...)):
         print("Calling Bedrock Claude for legal case research...")  # Debugging API Call
         system_prompt = "I would like you to be an experienced legal researcher. I will give you the case details and you have to give 5 previous cases along with brief details of the case which are solved by supreme court earlier of the similar type to the case details given along with the probability score for that particular case."
         body = {
-            "anthropic_version": "bedrock-2023-05-31",
+            "anthropic_version": "amazon.titan-embed-text-v2:0",
             "system": system_prompt,
             "messages": [
                 {
@@ -791,12 +749,14 @@ async def legal_case_research(file: UploadFile = File(...)):
             "max_tokens": 2048,
             "temperature": 0.7
         }
-        response = client.invoke_model(
-            modelId="anthropic.claude-3-sonnet-20240229-v1:0",
-            contentType="application/json",
-            accept="application/json",
-            body=json.dumps(body),
-        )
+        response = client.converse(
+            modelId=model_id,
+            messages=[
+                {
+                    "role": "user",
+                    "content": [{"text": "Hello"}]
+                    }]
+                    )
         response_body = response["body"].read()
         try:
             result = json.loads(response_body)
@@ -859,78 +819,41 @@ async def summarize_text(file: UploadFile = File(...)):
         max_input_tokens = 16385
         extracted_text = extracted_text[:max_input_tokens]
         print(f"Text truncated to {max_input_tokens} tokens.")
-
-        # Prepare Claude 3 Bedrock payload
-        body = {
-            "anthropic_version": "bedrock-2023-05-31",
-            "system": "You are an expert legal document summarizer. Summarize the following document in a concise and coherent manner, highlighting the key points and main ideas without losing any essential information.",
-            "messages": [
-                {
-                    "role": "user",
-                    "content": [
-                        {"type": "text", "text": extracted_text}
-                    ]
-                }
-            ],
-            "max_tokens": 2048,
-            "temperature": 0.7
-        }
-
-        print("Calling Claude 3 on Bedrock for summarization...")
-        response = client.invoke_model(
-            modelId="anthropic.claude-3-sonnet-20240229-v1:0",
-            contentType="application/json",
-            accept="application/json",
-            body=json.dumps(body),
+        messages = [
+    {
+        "role": "user",
+        "content": [
+            {"text": "Summarize the document content."}
+        ]
+    },
+    {
+        "role": "user",
+        "content": [
+            {"text": extracted_text}
+        ]
+    }
+]
+        response = client.converse(
+            modelId=model_id,
+            messages = messages,
         )
-
-        response_body = response["body"].read()
-        print("Raw Bedrock response body:", response_body)
-
-        try:
-            result = json.loads(response_body)
-            print("Parsed Bedrock JSON response:", json.dumps(result, indent=2))
-        except Exception as e:
-            print("Could not parse JSON:", str(e))
-            raise ValueError("Failed to parse Bedrock response as JSON")
-
-        summary = None
-        if "results" in result:
-            summary = result["results"][0]["content"][0]["text"].strip()
-        elif "output" in result:
-            summary = result["output"]["content"][0]["text"].strip()
-        elif "generation" in result:
-            summary = result["generation"]["content"][0]["text"].strip()
-        elif isinstance(result, dict) and "content" in result and isinstance(result["content"], list):
-            summary = result["content"][0].get("text", "").strip()
-        elif isinstance(result, str):
-            summary = result.strip()
-        else:
-            raise ValueError("Cannot find generated summary in Bedrock response")
-
-        print(f"Received summary from Claude 3: {summary}")
+        summary = response['messages'][0]['content'][0]['text']
+        print(f"Received summary from aws: {summary}")  # Debugging OpenAI Response
 
         # Store session data in MongoDB
         db_handler.set_collection("text-summarizer")
         db_handler.store_session(session_id, {"response": summary})
-        print(f"Stored summary in MongoDB with session ID: {session_id}")
+        print(f"Stored summary in MongoDB with session ID: {session_id}")  # Debugging MongoDB Storage
 
         return {
             "session_id": session_id,
             "summary": summary,
-            "view_url": view_url
+            "view_url": view_url  # Return the view URL for the uploaded document
         }
 
     except Exception as e:
-        error_message = str(e)
-        print(f"Error in summarizing text: {error_message}")
-        if "Operation not allowed" in error_message or "ValidationException" in error_message:
-            raise HTTPException(
-                status_code=403,
-                detail="Your AWS account does not have permission to use this Bedrock model. Please check your IAM permissions and model access in the AWS console."
-            )
-        raise HTTPException(status_code=500, detail=f"Error summarizing text: {error_message}")
-
+        print("Error in legal_lens_route:", str(e))
+        return {"error": str(e)}
 
 # Endpoint to continue conversation for IPC Classifier
 @app.post("/continue-conversation-ipc")
@@ -961,7 +884,7 @@ async def continue_ipc_conversation(conversation: ConversationInput):
         # Call Bedrock Claude for conversation continuation
         print("Calling Bedrock Claude for IPC conversation continuation...")  # Debugging API Call
         payload = {
-            "anthropic_version": "bedrock-2023-05-31",
+            "anthropic_version": "amazon.titan-embed-text-v2:0",
             "system": "Continue the IPC classification conversation based on previous sections.",
             "messages": [
                 {"role": "user", "content": [
@@ -974,12 +897,15 @@ async def continue_ipc_conversation(conversation: ConversationInput):
             "max_tokens": 2048,
             "temperature": 0.7
         }
-        response = client.invoke_model(
-            modelId="anthropic.claude-3-sonnet-20240229-v1:0",
-            body=json.dumps(payload),
-            contentType="application/json",
-            accept="application/json"
-        )
+        response = client.converse(
+            modelId=model_id,
+            messages=[
+                {
+                    "role": "user",
+                    "content": [{"text": "Hello"}]
+                    }
+                    ]
+                    )
         response_body = response["body"].read()
         try:
             result = json.loads(response_body)
@@ -1041,18 +967,22 @@ async def continue_legal_research_conversation(conversation: ConversationInput):
         print("Calling Bedrock Claude for Legal Research conversation continuation...")  # Debugging API Call
         prompt = f"Previous response: {previous_response}\nUser input: {conversation.user_input}\nContinue the legal research conversation based on the above."
         payload = {
-            "anthropic_version": "bedrock-2023-05-31",
+            "anthropic_version": "amazon.titan-embed-text-v2:0",
             "max_tokens": 4096,
             "system": "You are a legal research assistant. Continue the legal research conversation based on the previous response and the new user input.",
             "messages": [
                 {"role": "user", "content": prompt}
             ]
         }
-        response = client.invoke_model(
-            modelId="anthropic.claude-3-sonnet-20240229-v1:0",
-            body=json.dumps(payload),
-            contentType="application/json"
-        )
+        response = client.converse(
+    modelId=model_id,
+    messages=[
+        {
+            "role": "user",
+            "content": [{"text": "Hello"}]
+        }
+    ]
+)
         response_body = json.loads(response["body"].read()) if hasattr(response["body"], "read") else json.loads(response["body"])
         follow_up_response = response_body["content"][0]["text"].strip() if "content" in response_body and response_body["content"] else "No response from model."
         print(f"Received follow-up Legal Research response: {follow_up_response}")  # Debugging Bedrock Response
@@ -1249,7 +1179,7 @@ async def query_document(query: DocumentQuery):
 
         # Use Bedrock Claude for answering the question
         body = {
-            "anthropic_version": "bedrock-2023-05-31",
+            "anthropic_version": "amazon.titan-embed-text-v2:0",
             "system": "You are an experienced legal professional assistant.",
             "messages": [
                 {"role": "user", "content": [
@@ -1259,12 +1189,15 @@ async def query_document(query: DocumentQuery):
             "max_tokens": 1024,
             "temperature": 0.7
         }
-        response = client.invoke_model(
-            modelId="anthropic.claude-3-sonnet-20240229-v1:0",
-            body=json.dumps(body),
-            contentType="application/json",
-            accept="application/json"
-        )
+        response = client.converse(
+    modelId=model_id,
+    messages=[
+        {
+            "role": "user",
+            "content": [{"text": "Hello"}]
+        }
+    ]
+)
         response_body = response["body"].read()
         try:
             result = json.loads(response_body)
@@ -1314,7 +1247,7 @@ async def review_contract_route(file: UploadFile = File(...)):
         # Prompt for contract review
         system_prompt = "You are a legal expert. Review the following contract and provide a detailed analysis, highlighting any potential issues, risks, or missing clauses."
         body = {
-            "anthropic_version": "bedrock-2023-05-31",
+            "anthropic_version": "amazon.titan-embed-text-v2:0",
             "system": system_prompt,
             "messages": [
                 {
@@ -1327,12 +1260,15 @@ async def review_contract_route(file: UploadFile = File(...)):
             "max_tokens": 2048,
             "temperature": 0.7
         }
-        response = client.invoke_model(
-            modelId="anthropic.claude-3-sonnet-20240229-v1:0",
-            contentType="application/json",
-            accept="application/json",
-            body=json.dumps(body),
-        )
+        response = client.converse(
+    modelId=model_id,
+    messages=[
+        {
+            "role": "user",
+            "content": [{"text": "Hello"}]
+        }
+    ]
+)
         response_body = response["body"].read()
         try:
             result = json.loads(response_body)
@@ -1377,7 +1313,7 @@ async def recommend_clauses_route(contract_type: str, file: UploadFile = File(..
         print("Calling Bedrock Claude for clause recommendation...")
         system_prompt = f"You are a legal expert. Based on the following contract type: {contract_type}, and the provided contract text, recommend additional clauses that should be included to make the contract more robust and comprehensive."
         body = {
-            "anthropic_version": "bedrock-2023-05-31",
+            "anthropic_version": "amazon.titan-embed-text-v2:0",
             "system": system_prompt,
             "messages": [
                 {
@@ -1390,12 +1326,15 @@ async def recommend_clauses_route(contract_type: str, file: UploadFile = File(..
             "max_tokens": 2048,
             "temperature": 0.7
         }
-        response = client.invoke_model(
-            modelId="anthropic.claude-3-sonnet-20240229-v1:0",
-            contentType="application/json",
-            accept="application/json",
-            body=json.dumps(body),
-        )
+        response = client.converse(
+    modelId=model_id,
+    messages=[
+        {
+            "role": "user",
+            "content": [{"text": "Hello"}]
+        }
+    ]
+)
         response_body = response["body"].read()
         try:
             result = json.loads(response_body)
@@ -1480,7 +1419,7 @@ async def summarize_contract_route(file: UploadFile = File(...)):
         print("Calling Bedrock Claude for contract summarization...")
         system_prompt = "You are a legal expert. Summarize the following contract in a concise and clear manner, highlighting the key points, obligations, and any important clauses."
         body = {
-            "anthropic_version": "bedrock-2023-05-31",
+            "anthropic_version": "amazon.titan-embed-text-v2:0",
             "system": system_prompt,
             "messages": [
                 {
@@ -1493,12 +1432,15 @@ async def summarize_contract_route(file: UploadFile = File(...)):
             "max_tokens": 2048,
             "temperature": 0.7
         }
-        response = client.invoke_model(
-            modelId="anthropic.claude-3-sonnet-20240229-v1:0",
-            contentType="application/json",
-            accept="application/json",
-            body=json.dumps(body),
-        )
+        response = client.converse(
+    modelId=model_id,
+    messages=[
+        {
+            "role": "user",
+            "content": [{"text": "Hello"}]
+        }
+    ]
+)
         response_body = response["body"].read()
         try:
             result = json.loads(response_body)
@@ -1568,7 +1510,7 @@ Contract Version 2:
 Compare the two contracts and summarize the key differences, additions, removals, and any legal implications.
 """
         body = {
-            "anthropic_version": "bedrock-2023-05-31",
+            "anthropic_version": "amazon.titan-embed-text-v2:0",
             "system": system_prompt,
             "messages": [
                 {
@@ -1581,12 +1523,15 @@ Compare the two contracts and summarize the key differences, additions, removals
             "max_tokens": 2048,
             "temperature": 0.7
         }
-        response = client.invoke_model(
-            modelId="anthropic.claude-3-sonnet-20240229-v1:0",
-            contentType="application/json",
-            accept="application/json",
-            body=json.dumps(body),
-        )
+        response = client.converse(
+    modelId=model_id,
+    messages=[
+        {
+            "role": "user",
+            "content": [{"text": "Hello"}]
+        }
+    ]
+)
         response_body = response["body"].read()
         try:
             result = json.loads(response_body)
@@ -1719,19 +1664,25 @@ def generate_employee_agreement(agreement_details):
 
     # Call Bedrock Claude to generate the agreement
     payload = {
-        "anthropic_version": "bedrock-2023-05-31",
+        "anthropic_version": "amazon.titan-embed-text-v2:0",
         "max_tokens": 4096,
         "system": "You are a highly skilled legal assistant specializing in drafting comprehensive corporate employee agreements. Provide a detailed and legally accurate employee agreement based on the provided details. Generate at least 7000 words.",
         "messages": [
             {"role": "user", "content": prompt}
         ]
     }
+    response = client.converse(
+    modelId=model_id,
+    messages=[
+        {
+            "role": "user",
+            "content": [{"text": "Hello"}]
+        }
+    ]
+)
+    response_body = response["body"].read()
 
-    response = client.invoke_model(
-        modelId="anthropic.claude-3-sonnet-20240229-v1:0",
-        body=json.dumps(payload),
-        contentType="application/json"
-    )
+
 
     response_body = json.loads(response["body"].read()) if hasattr(response["body"], "read") else json.loads(response["body"])
     agreement_text = response_body["content"][0]["text"].strip() if "content" in response_body and response_body["content"] else "No response from model."
@@ -2000,7 +1951,7 @@ def generate_corporate_nda(party_a, party_b, jurisdiction, nda_details):
 
     # Call Bedrock Claude to generate the NDA
     payload = {
-        "anthropic_version": "bedrock-2023-05-31",
+        "anthropic_version": "amazon.titan-embed-text-v2:0",
         "max_tokens": 4096,
         "system": "You are a highly skilled legal assistant specializing in drafting comprehensive corporate Non-Disclosure Agreements (NDAs). Provide the full NDA based on the details provided, ensuring all clauses are included and compliant with the specified jurisdiction. Generate at least 7500 words.",
         "messages": [
@@ -2008,11 +1959,15 @@ def generate_corporate_nda(party_a, party_b, jurisdiction, nda_details):
         ]
     }
 
-    response = client.invoke_model(
-        modelId="anthropic.claude-3-sonnet-20240229-v1:0",
-        body=json.dumps(payload),
-        contentType="application/json"
-    )
+    response = client.converse(
+    modelId=model_id,
+    messages=[
+        {
+            "role": "user",
+            "content": [{"text": "Hello"}]
+        }
+    ]
+)
 
     response_body = json.loads(response["body"].read()) if hasattr(response["body"], "read") else json.loads(response["body"])
     nda_agreement = response_body["content"][0]["text"].strip() if "content" in response_body and response_body["content"] else "No response from model."
@@ -2414,23 +2369,16 @@ The agreement should be very detailed and include all clauses as per the specifi
 Ensure that the agreement includes all standard clauses for corporate lease agreements, adjusted for the specified jurisdiction, and is drafted in clear, formal legal language.
 """
 
-    body = {
-        "anthropic_version": "bedrock-2023-05-31",
-        "system": "You are a highly skilled legal assistant specializing in drafting comprehensive corporate lease agreements. Provide the full lease agreement based on the details provided, ensuring all clauses are included and compliant with the specified jurisdiction. Generate at least 7000 words.",
-        "messages": [
-            {"role": "user", "content": [
-                {"type": "text", "text": prompt}
-            ]}
-        ],
-        "max_tokens": 4096,
-        "temperature": 0.5
-    }
-    response = client.invoke_model(
-        modelId="anthropic.claude-3-sonnet-20240229-v1:0",
-        body=json.dumps(body),
-        contentType="application/json",
-        accept="application/json"
-    )
+    
+    response = client.converse(
+    modelId=model_id,
+    messages=[
+        {
+            "role": "user",
+            "content": [{"text": "Hello"}]
+        }
+    ]
+)
     response_body = response["body"].read()
     try:
         result = json.loads(response_body)

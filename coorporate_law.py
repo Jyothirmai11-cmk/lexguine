@@ -7,24 +7,23 @@ from difflib import unified_diff
 from pymongo import MongoClient
 import json
 from botocore.config import Config
+import boto3
+                    
 
+load_dotenv()
 
-# Load environment variables from the .env file
-load_dotenv(encoding='utf-8')
+aws_bearer_token_bedrock =os.getenv("AWS_BEARER_TOKEN_BEDROCK")
 
-aws_access_key = os.getenv("AWS_ACCESS_KEY_ID")
-aws_secret_key = os.getenv("AWS_SECRET_ACCESS_KEY")
-aws_region = os.getenv("AWS_REGION")
-
-
-# Example: Bedrock client (for LLMs, like equivalent)
+# Create an Amazon Bedrock client
 client = boto3.client(
     service_name="bedrock-runtime",
-    region_name=aws_region,
-    aws_access_key_id=aws_access_key,
-    aws_secret_access_key=aws_secret_key,
-    config=Config(read_timeout=120)
+    region_name="us-east-1" 
 )
+
+
+# Define the model and message
+model_id = "us.anthropic.claude-opus-4-20250514-v1:0"
+messages = [{"role": "user", "content": [{"text": "Hello"}]}]
 
 # Initialize MongoDB client
 mongo_client = MongoClient("mongodb://iicladmin:iiclindia%40123@18.212.60.183:27017/?authSource=admin")  # Update with your MongoDB URI
@@ -315,19 +314,17 @@ The agreement should be very detailed and include all clauses as per the specifi
 Ensure that the agreement includes all standard clauses for corporate lease agreements, adjusted for the specified jurisdiction, and is drafted in clear, formal legal language.
 """
     
-    # # Generate the lease agreement using the assistant
-    # import openai
 
 
-    response = client.chat.completions.create(
-        model="gpt-3.5-turbo",
+    response = client.converse(
+        model=model_id,
         messages=[
             {"role": "system", "content": "You are a highly skilled legal assistant specializing in drafting comprehensive corporate lease agreements. Provide the full lease agreement based on the details provided, ensuring all clauses are included and compliant with the specified jurisdiction."},
             {"role": "user", "content": prompt}
-        ],
-        max_tokens=4096,
-        temperature=0.5
+        ]
     )
+
+
 
     lease_agreement = response.choices[0].message.content.strip()
     print("\n--- Generated Corporate Lease Agreement ---\n")
@@ -525,20 +522,14 @@ The agreement should be very detailed and include all clauses as per the specifi
 Ensure that the agreement includes all standard clauses for corporate NDAs, adjusted for the specified jurisdiction, and is drafted in clear, formal legal language.
 """
 
-    # # Generate the NDA using the assistant
-    # import openai
 
-  
-    # openai.api_key = 'YOUR_OPENAI_API_KEY'
 
-    response = client.chat.completions.create(
-        model="gpt-3.5-turbo",
+    response = client.converse(
+        model=model_id,
         messages=[
             {"role": "system", "content": "You are a highly skilled legal assistant specializing in drafting comprehensive corporate Non-Disclosure Agreements (NDAs). Provide the full NDA based on the details provided, ensuring all clauses are included and compliant with the specified jurisdiction."},
             {"role": "user", "content": prompt}
-        ],
-        max_tokens=4096,
-        temperature=0.5
+        ]
     )
 
     nda_agreement = response.choices[0].message.content.strip()
@@ -567,7 +558,7 @@ Ensure that the agreement includes all standard clauses for corporate NDAs, adju
     return {"nda": nda_agreement, "document_path": document_path}
 
 
-import openai
+
 
 def generate_employee_agreement(party_a, employee_name, jurisdiction):
     # Define jurisdiction-specific requirements
@@ -657,14 +648,12 @@ def generate_employee_agreement(party_a, employee_name, jurisdiction):
     """
 
 
-    response = client.chat.completions.create(
-        model="gpt-3.5-turbo",
+    response = client.converse(
+        model=model_id,
         messages=[
             {"role": "system", "content": "You are a highly skilled legal assistant specializing in drafting comprehensive corporate employee agreements. Provide a detailed and legally accurate employee agreement based on the provided details."},
             {"role": "user", "content": prompt}
-        ],
-        max_tokens=4096,
-        temperature=0.5
+        ]
     )
 
     agreement_text = response.choices[0].message.content.strip()
@@ -706,13 +695,12 @@ def review_contract(file_path):
     """
 
     # Generate the contract review using the assistant
-    response = client.chat.completions.create(
-        model="gpt-3.5-turbo",
+    response = client.converse(
+        model=model_id,
         messages=[
             {"role": "system", "content": "You are a legal assistant specialized in reviewing contracts."},
             {"role": "user", "content": prompt}
-        ],
-        max_tokens=4096
+        ]
     )
 
     reviewed_contract = response.choices[0].message.content.strip()
@@ -730,13 +718,12 @@ def recommend_clauses(contract_type, existing_clauses):
     """
 
     # Generate the clause recommendations using the assistant
-    response = client.chat.completions.create(
-        model="gpt-3.5-turbo",
+    response = client.converse(
+        model=model_id,
         messages=[
             {"role": "system", "content": "You are a contract law expert, providing clause recommendations."},
             {"role": "user", "content": prompt}
-        ],
-        max_tokens=4096
+        ]
     )
 
     clause_recommendations = response.choices[0].message.content.strip()
@@ -764,19 +751,22 @@ def identify_risks(file_path):
 
     # Prepare Bedrock Claude payload (system message as top-level, only 'user' in messages)
     payload = {
-        "anthropic_version": "bedrock-2023-05-31",
+        "anthropic_version": "amazon.titan-embed-text-v2:0",
         "max_tokens": 4096,
         "system": "You are a legal risk analyst, experienced in identifying high-risk clauses in contracts.",
         "messages": [
             {"role": "user", "content": prompt}
         ]
     }
-
-    response = client.invoke_model(
-        modelId="anthropic.claude-3-sonnet-20240229-v1:0",
-        body=json.dumps(payload),
-        contentType="application/json"
-    )
+    response = client.converse(
+            modelId=model_id,
+            messages=[
+        {
+            "role": "user",
+            "content": [{"text": "You are a legal risk analyst, experienced in identifying high-risk clauses in contracts."}]
+        }
+    ]
+)
 
     # Parse Bedrock Claude response
     response_body = json.loads(response["body"].read()) if hasattr(response["body"], "read") else json.loads(response["body"])
@@ -802,13 +792,12 @@ def legal_lens_proofread(file_path):
     """
 
     # Generate the proofreading review using the AI assistant
-    response = client.chat.completions.create(
-        model="gpt-3.5-turbo",
+    response = client.converse(
+        model=model_id,
         messages=[
             {"role": "system", "content": "You are a legal expert and professional proofreader."},
             {"role": "user", "content": prompt}
-        ],
-        max_tokens=4096
+        ]
     )
 
     proofread_analysis = response.choices[0].message.content.strip()
@@ -833,13 +822,12 @@ def summarize_contract(file_path):
     """
 
     # Generate the contract summary using the AI assistant
-    response = client.chat.completions.create(
-        model="gpt-3.5-turbo",
+    response = client.converse(
+        model=model_id,
         messages=[
             {"role": "system", "content": "You are a legal assistant and contract expert."},
             {"role": "user", "content": prompt}
-        ],
-        max_tokens=4096
+        ]
     )
 
     contract_summary = response.choices[0].message.content.strip()
@@ -888,20 +876,23 @@ def compare_contract_versions(file_path_v1, file_path_v2):
 
     # Use the AI model to analyze and summarize the key differences (Bedrock Claude)
     payload = {
-        "anthropic_version": "bedrock-2023-05-31",
+        "anthropic_version": "amazon.titan-embed-text-v2:0",
         "max_tokens": 4096,
         "system": "You are a legal expert specializing in contract comparison.",
         "messages": [
             {"role": "user", "content": prompt}
         ]
     }
-
-    response = client.invoke_model(
-        modelId="anthropic.claude-3-sonnet-20240229-v1:0",
-        body=json.dumps(payload),
-        contentType="application/json"
-    )
-
+    response = client.converse(
+            modelId=model_id,
+            messages=[
+        {
+            "role": "user",
+            "content": [{"text": "Hello"}]
+        }
+    ]
+)
+            
     response_body = json.loads(response["body"].read()) if hasattr(response["body"], "read") else json.loads(response["body"])
     change_summary = response_body["content"][0]["text"].strip() if "content" in response_body and response_body["content"] else "No response from model."
 

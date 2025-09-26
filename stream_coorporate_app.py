@@ -1,23 +1,31 @@
 import streamlit as st
 import os
 from dotenv import load_dotenv
-from openai import OpenAI 
+import boto3
+
 
 # Load the .env file
 load_dotenv()
 
-# Initialize OpenAI client
-openai_api_key = os.getenv("OPENAI_API_KEY")
-print(f"OpenAI API Key Loaded: {bool(openai_api_key)}")  # Debugging API Key Load
-client = OpenAI(api_key=openai_api_key)
+
+# Create an Amazon Bedrock client
+client = boto3.client(
+    service_name="bedrock-runtime",
+    region_name="us-east-1" 
+)
+
+
+# Define the model and message
+model_id = "us.anthropic.claude-opus-4-20250514-v1:0"
+messages = [{"role": "user", "content": [{"text": "Hello"}]}]
 
 if not client:
-    st.error("OpenAI API Key not found in .env file.")
+    st.error("aws Key not found in .env file.")
 else:
-    openai_api_key = client
+    aws_key = client
     st.title("Lease Contract Generator")
 
-    st.write("OpenAI API Key set from .env.")
+    st.write("aws API Key set from .env.")
 
     # Proceed to collect the necessary inputs
     with st.form(key='lease_form'):

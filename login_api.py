@@ -19,17 +19,19 @@ client = TestClient(app)
 load_dotenv()
 
 
-aws_access_key = os.getenv("AWS_ACCESS_KEY_ID")
-aws_secret_key = os.getenv("AWS_SECRET_ACCESS_KEY")
-aws_region = os.getenv("AWS_REGION")
+aws_bearer_token_bedrock =os.getenv("AWS_BEARER_TOKEN_BEDROCK")
 
-# Example: Bedrock client (if needed in the future)
-bedrock_client = boto3.client(
+# Create an Amazon Bedrock client
+client = boto3.client(
     service_name="bedrock-runtime",
-    region_name=aws_region,
-    aws_access_key_id=aws_access_key,
-    aws_secret_access_key=aws_secret_key
+    region_name="us-east-1" 
 )
+
+
+# Define the model and message
+model_id = "us.anthropic.claude-opus-4-20250514-v1:0"
+messages = [{"role": "user", "content": [{"text": "Hello"}]}]
+
 # MongoDB setup
 client = MongoClient(os.getenv("MONGO_URI", "mongodb://iicladmin:iiclindia%40123@18.212.60.183:27017/?authSource=admin"))
 db = client["chat-session"]

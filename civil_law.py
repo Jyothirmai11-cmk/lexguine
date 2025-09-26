@@ -14,18 +14,20 @@ app = FastAPI()
 load_dotenv()
 
 
-aws_access_key = os.getenv("AWS_ACCESS_KEY_ID")
-aws_secret_key = os.getenv("AWS_SECRET_ACCESS_KEY")
-aws_region = os.getenv("AWS_REGION")
+aws_bearer_token_bedrock =os.getenv("AWS_BEARER_TOKEN_BEDROCK")
 
 
-# Example: Bedrock client (for LLMs, equivalent)
+# Create an Amazon Bedrock client
 client = boto3.client(
     service_name="bedrock-runtime",
-    region_name=aws_region,
-    aws_access_key_id=aws_access_key,
-    aws_secret_access_key=aws_secret_key
+    region_name="us-east-1" 
 )
+
+
+# Define the model and message
+model_id = "us.anthropic.claude-opus-4-20250514-v1:0"
+messages = [{"role": "user", "content": [{"text": "Hello"}]}]
+
 # MongoDB handler instance without default collection
 db_handler = MongoDBHandler(uri="mongodb://iicladmin:iiclindia%40123@18.212.60.183:27017/?authSource=admin", db_name="chat-session")
 
@@ -100,7 +102,7 @@ def headnote_generator(pdf_text):
     try:
         print("Calling Bedrock Claude for headnote generation...")
         payload = {
-            "anthropic_version": "bedrock-2023-05-31",
+            "anthropic_version": "amazon.titan-embed-text-v2:0",
             "system": "You are an experienced legal professional writing headnotes according to Indian Penal Code (IPC).",
             "messages": [
                 {"role": "user", "content": [
@@ -145,7 +147,7 @@ def ipc_classifier_and_reasons(pdf_text):
         pdf_text_for_classifier = pdf_text[:max_input_tokens]
         print("Calling Bedrock Claude for IPC section classification.")
         payload_sections = {
-            "anthropic_version": "bedrock-2023-05-31",
+            "anthropic_version": "amazon.titan-embed-text-v2:0",
             "system": "Provide the IPC sections related to an Indian Legal Case.",
             "messages": [
                 {"role": "user", "content": [
@@ -177,7 +179,7 @@ def ipc_classifier_and_reasons(pdf_text):
         pdf_text_for_reasons = (pdf_text + "\n" + ipc_sections)[:max_input_tokens]
         print("Calling Bedrock Claude for reasons related to IPC sections.")
         payload_reasons = {
-            "anthropic_version": "bedrock-2023-05-31",
+            "anthropic_version": "amazon.titan-embed-text-v2:0",
             "system": "Provide reasons for why the legal case is related to specific IPC sections.",
             "messages": [
                 {"role": "user", "content": [
@@ -221,7 +223,7 @@ def legal_case_researcher(pdf_text):
     try:
         print("Calling Bedrock Claude for legal case research.")
         payload = {
-            "anthropic_version": "bedrock-2023-05-31",
+            "anthropic_version": "amazon.titan-embed-text-v2:0",
             "system": "Provide 5 previous Supreme Court cases related to the case.",
             "messages": [
                 {"role": "user", "content": [
@@ -267,7 +269,7 @@ def text_summarizer(file_path):
 
         print("Calling Bedrock Claude for document summarization.")
         payload = {
-            "anthropic_version": "bedrock-2023-05-31",
+            "anthropic_version": "amazon.titan-embed-text-v2:0",
             "max_tokens": 4096,
             "system": "Summarize the document content.",
             "messages": [
@@ -313,7 +315,7 @@ def continue_conversation(session_id, user_input):
         
         print("Calling Bedrock Claude for conversation continuation.")
         payload = {
-            "anthropic_version": "bedrock-2023-05-31",
+            "anthropic_version": "amazon.titan-embed-text-v2:0",
             "system": "Continue helping the user based on the previous response.",
             "messages": [
                 {"role": "user", "content": [

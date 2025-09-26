@@ -11,6 +11,8 @@ app = FastAPI()
 UPLOAD_DIR = "uploaded_files/review_contract"
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 
+aws_bearer_token_bedrock =os.getenv("AWS_BEARER_TOKEN_BEDROCK")
+
 # Pydantic models for request bodies
 class GenerateContractRequest(BaseModel):
     contract_type: str
